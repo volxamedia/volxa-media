@@ -1,0 +1,7 @@
+const {chromium}=require('playwright');const fs=require('fs'),http=require('http'),path=require('path');
+(async()=>{const [,,mode,a,b,scale]=process.argv;const srv=http.createServer((q,s)=>{const f=path.join(__dirname,decodeURI(q.url.split('?')[0]));fs.readFile(f,(e,d)=>{s.writeHead(e?404:200,{'content-type':f.endsWith('js')?'text/javascript':f.endsWith('html')?'text/html':'application/octet-stream'});s.end(d)})}).listen(0);
+const br=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']});const p=await br.newPage({viewport:{width:1920,height:1080}});p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>m.type()=='error'&&console.log('CON',m.text()));
+await p.goto(`http://localhost:${srv.address().port}/ad.html`);await p.waitForFunction('window.ready',null,{timeout:40000}).catch(()=>console.log('not ready'));
+const T=mode=='t'?a.split(',').map(Number):[...Array(b-a).keys()].map(i=>+a+i);const dir=mode=='t'?'still':'fr';fs.mkdirSync(dir,{recursive:true});
+for(const x of T){const t0=Date.now();const t=mode=='t'?x:x/30;const f=mode=='t'?`${dir}/${x.toFixed(2).padStart(5,'0')}.jpg`:`${dir}/${String(x).padStart(4,'0')}.jpg`;if(mode!='t'&&fs.existsSync(f))continue;await p.evaluate(t=>seek(t),t);await p.screenshot({path:f+'.tmp',type:'jpeg',quality:mode=='t'?85:96});fs.renameSync(f+'.tmp',f);if(mode=='t')console.log(x,Date.now()-t0,'ms',await p.evaluate('TRI'))}
+await br.close();srv.close()})()
