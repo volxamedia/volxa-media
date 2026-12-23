@@ -435,6 +435,21 @@ def draw_static(m, b, style):
         _platform(m, b, trim='short')
     elif r == 'gemledge':
         _platform(m, b, body='dark', top='dark', trim='dark')
+    elif r == 'climb':
+        _platform(m, b)
+        # holds on the front face, in a pattern that depends on where it stands
+        rows = int(2 * b.hz / .62)
+        for i in range(rows):
+            for j in range(-2, 3):
+                h = math.sin(i * 12.9 + j * 78.2 + b.x * 3.1 + b.y * 1.7) * 43758.5
+                h -= math.floor(h)
+                if h > .62:
+                    continue
+                y = max(.25 - b.hy, min(b.hy - .25, j * b.hy * .4 + (h - .3) * .9))
+                z = b.hz - .45 - i * .62
+                m.box(_local(b, -b.hx - .06, y, z), (.10, .10 + .14 * h, .07), 'accent' if h < .2 else 'trim', b.yaw)
+        for s in (-1, 1):
+            m.box(_local(b, -b.hx - .02, s * (b.hy - .06), -.1), (.05, .05, b.hz - .1), 'stripe', b.yaw)
     elif r in ('wall', 'train'):
         m.box((b.x, b.y, b.z), (b.hx, b.hy, b.hz), 'body' if r == 'wall' else 'prop2', b.yaw, 'top')
         for u in (-.35, .05, .45):
@@ -631,7 +646,26 @@ class LevelView:
             for s in (-1, 1):
                 m.ring(_local(b, 0, s * (b.hy + .3), -.2), b.motion[1], .1, 'trim', yaw=b.yaw + math.pi / 2, n=28)
 
+    def _bars(self, m, r):
+        """Monkey bars: glowing rungs between two beams, hung from above."""
+        n = len(r.pts)
+        cols = [[], []]
+        for i, q in enumerate(r.pts):
+            a, b = r.pts[max(0, i - 1)], r.pts[min(n - 1, i + 1)]
+            yaw = math.atan2(b[1] - a[1], b[0] - a[0])
+            sx, sy = -math.sin(yaw), math.cos(yaw)
+            m.box((q[0], q[1], q[2] + .03), (.055, .74, .055), 'accent', yaw)
+            for k, s in enumerate((-1, 1)):
+                cols[k].append((q[0] + sx * .78 * s, q[1] + sy * .78 * s, q[2] + .03))
+                if i in (0, n // 2, n - 1):
+                    m.box((q[0] + sx * .78 * s, q[1] + sy * .78 * s, q[2] + 5), (.04, .04, 5), 'dark', yaw)
+        for c in cols:
+            m.tube(c, .09, 'trim', 6)
+
     def _rail(self, m, r):
+        if r.hang:
+            self._bars(m, r)
+            return
         pts = r.pts
         side = []
         for i, q in enumerate(pts):

@@ -263,6 +263,12 @@ POSES = {
     'vault': {'root': (-26, 12, 22), 'spine': (-12, 0, 0), 'chest': (-8, 0, 0), 'head': (22, 0, -14), 'arm.R': (56, 0, 0),
               'fore.R': (6, 0, 0), 'arm.L': (72, 62, 0), 'fore.L': (32, 0, 0), 'thigh.R': (72, -42, 0), 'shin.R': (-32, 0, 0),
               'thigh.L': (92, -22, 0), 'shin.L': (-56, 0, 0), 'foot.R': (-12, 0, 0), 'foot.L': (-12, 0, 0)},
+    'kong': _sym({'root': (-66, 0, 0), 'spine': (-10, 0, 0), 'chest': (-4, 0, 0), 'head': (52, 0, 0), 'arm': (92, -10, 0),
+                  'fore': (6, 0, 0), 'thigh': (104, -20, 0), 'shin': (-112, 0, 0), 'foot': (-16, 0, 0)}),
+    'star': _sym({'root': (10, 0, 0), 'spine': (8, 0, 0), 'chest': (10, 0, 0), 'head': (6, 0, 0), 'arm': (40, -96, 0),
+                  'fore': (14, 0, 0), 'thigh': (8, -34, 0), 'shin': (-58, 0, 0), 'foot': (-26, 0, 0)}),
+    'roll': _sym({'root': (0, 0, 0), 'spine': (-30, 0, 0), 'chest': (-28, 0, 0), 'head': (-34, 0, 0), 'arm': (66, -14, 0),
+                  'fore': (84, 0, 0), 'thigh': (122, -6, 0), 'shin': (-130, 0, 0), 'foot': (-10, 0, 0), '_z': -.46}),
     'land': _sym({'root': (-26, 0, 0), 'spine': (-16, 0, 0), 'chest': (-8, 0, 0), 'head': (28, 0, 0), 'arm': (-26, -34, 0),
                   'fore': (42, 0, 0), 'thigh': (86, -9, 0), 'shin': (-108, 0, 0), 'foot': (42, 0, 0), '_z': -.32}),
     'stumble': {'root': (-46, 9, 0), 'spine': (-14, 0, 0), 'chest': (-8, 0, 0), 'head': (22, 0, 0), 'arm.R': (112, -42, 0),
@@ -285,6 +291,47 @@ def wallrun_pose(ph, side):
     d['fore.' + near] = (28, 0, 0)
     d['arm.' + far] = (d['arm.' + far][0] * .6, 46 * side, 0)
     return d
+
+
+def scale_pose(ph, up=1.0):
+    """Climbing a wall: opposite hand and foot reach together."""
+    s = math.sin(ph * math.tau) * min(1.0, abs(up) + .12)
+    d = {'root': (-2, 7 * s, 9 * s), 'spine': (4, 0, -7 * s), 'chest': (5, 0, -8 * s), 'head': (26, 0, 0)}
+    for side, sg in (('R', 1), ('L', -1)):
+        q = s * sg
+        d['arm.' + side] = (138 + 34 * q, -20 * sg, 0)
+        d['fore.' + side] = (44 - 38 * q, 0, 0)
+        d['thigh.' + side] = (58 - 42 * q, 24 * -sg, 0)
+        d['shin.' + side] = (-78 + 48 * q, 0, 0)
+        d['foot.' + side] = (18, 0, 0)
+    return d
+
+
+def bars_pose(ph, sp=1.0):
+    """Hand over hand under the monkey bars; the hips swing through on every grab."""
+    a = ph * math.tau
+    s, c = math.sin(a), math.cos(a)
+    k = min(1.0, sp)
+    d = {'root': (4, 7 * s * k, 24 * s * k), 'spine': (4, 0, -8 * s * k), 'chest': (6, 0, -10 * s * k), 'head': (18, 0, -8 * s * k)}
+    for side, sg in (('R', 1), ('L', -1)):
+        d['arm.' + side] = (172 - 26 * s * sg * k, -5 * sg, 0)
+        d['fore.' + side] = (6 + 44 * max(0.0, c * sg) * k, 0, 0)
+        d['thigh.' + side] = (22 + 26 * math.sin(2 * a) * k + 12 * s * sg * k, -5 * sg, 0)
+        d['shin.' + side] = (-46 - 22 * math.cos(2 * a) * k, 0, 0)
+        d['foot.' + side] = (-26, 0, 0)
+    return d
+
+
+# free style: every ordinary move picks the next of these, so no two in a row look alike.
+# (whole-body turn as in trick_quat or 0, seconds, pose)
+STYLE = {
+    'vault': [(0, .34, 'kong'), (3, .40, 'vault'), (0, .32, 'vault'), (1, .44, 'tuck')],
+    'djump': [(3, .42, 'spin'), (0, .30, 'star'), (4, .56, 'cork')],
+    'fling': [(2, .60, 'tuck'), (0, .45, 'star'), (1, .56, 'tuck'), (4, .62, 'cork')],
+    'walljump': [(3, .40, 'spin'), (0, .32, 'star')],
+    'release': [(1, .56, 'tuck'), (2, .60, 'tuck'), (3, .45, 'spin')],
+    'roll': [(1, .46, 'roll')],
+}
 
 
 def scarf_pose(t, drag, lift=0.0, sway=0.0):
@@ -360,6 +407,10 @@ CLIPS = {  # name: (frames, function of progress u -> (pose, trick quaternion or
     'WallRun_L': (24, lambda u: (wallrun_pose(u, -1), None)),
     'Grapple': (12, lambda u: (POSES['grapple'], None)),
     'Grind': (12, lambda u: (POSES['grind'], None)),
+    'Climb': (24, lambda u: (scale_pose(u), None)),
+    'MonkeyBars': (24, lambda u: (bars_pose(u), None)),
+    'KongVault': (10, lambda u: (POSES['kong'], None)),
+    'Roll': (14, lambda u: (POSES['roll'], trick_quat(1, u)[0])),
     'Slam': (12, lambda u: (POSES['slam'], None)),
     'Dash': (10, lambda u: (POSES['dash'], None)),
     'Vault': (12, lambda u: (POSES['vault'], None)),

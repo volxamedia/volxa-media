@@ -7,7 +7,8 @@ except ImportError:
     import builder as B
 
 NEEDS = {'dash': 'dash', 'wall': 'wallrun', 'shaft': 'walljump', 'swing': 'grapple',
-         'slam': 'slam', 'bounce': None, 'single': None, 'double': None}
+         'slam': 'slam', 'bounce': None, 'single': None, 'double': None,
+         'climb': None, 'bars': None}
 MARGIN = 0.92       # never ask for more than 92 % of the theoretical maximum
 
 

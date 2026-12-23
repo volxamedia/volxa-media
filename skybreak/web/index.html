@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SKYBREAK</title>
+<meta name="claude:search" content="SKYBREAK is a 3D parkour game with 100 levels in 10 neon low-poly worlds. You sprint, wall run, climb, swing on monkey bars, grind rails and flip gravity to the finish. Works with touch, a game controller or keyboard and mouse. A platformer, free runner or parkour racer in the browser.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0812"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="SKYBREAK">
+<meta name="description" content="A 100-level parkour game. Run, flip, fall upwards.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--cy:#59f2ff;--pk:#ff4d9a;--ink:#07060d;--dim:#d5dcec;--l:max(18px,env(safe-area-inset-left),2.2vw);--r:max(18px,env(safe-area-inset-right),2.2vw);--t:max(14px,env(safe-area-inset-top),2vh);--b:max(14px,env(safe-area-inset-bottom),2.4vh);--u:clamp(12px,min(1.9vh,1.35vw),30px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:#fff;font:500 var(--u)/1.25 "Avenir Next","Bahnschrift","Segoe UI",Roboto,system-ui,sans-serif;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:fixed;inset:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+[hidden]{display:none!important}
+#hud,#menu,#touch,#tint,#flash{position:absolute;inset:0}
+#hud,#tint,#flash{pointer-events:none}#hud{text-shadow:0 .1em .2em #000c,0 0 .5em #0008}
+#tint{opacity:0;box-shadow:inset 0 0 28vmin 4vmin var(--c,#26f)}#flash{opacity:0}
+#tl{position:absolute;left:0;top:0;padding:var(--t) 3em 1em var(--l);background:linear-gradient(100deg,#07060dcc 55%,#07060d00)}
+#time{font-size:2em;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.01em}#pace{margin-left:.8em;font-variant-numeric:tabular-nums}
+#pace::before{content:"";display:inline-block;width:.75em;height:.75em;border-radius:50%;background:currentColor;margin-right:.4em}
+#lvl,#cp{color:var(--dim)}#cp{font-size:.88em}#cp i{display:inline-block;width:.6em;height:.6em;background:#555;transform:rotate(45deg);margin-left:.9em}#cp i.got{background:#ffd93f}
+#gauge{position:absolute;right:var(--r);bottom:var(--b);width:8.4em;height:8.4em}#gauge svg{width:100%;height:100%}#gauge circle{fill:none;stroke-width:9;transform:rotate(135deg);transform-origin:50% 50%}
+#spd{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:2.1em;line-height:1;font-variant-numeric:tabular-nums}#spd small{font-size:.34em;color:var(--dim)}
+#flow{position:absolute;left:50%;bottom:calc(var(--b) + .6em);width:min(34vw,24em);height:.6em;margin-left:calc(min(34vw,24em)/-2);background:#0a0c18b0;transform:skewX(-30deg)}#flow b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--pk))}
+#fs{position:absolute;left:0;right:0;bottom:calc(var(--b) + 1.6em);text-align:center;font-size:1.5em;font-weight:700;letter-spacing:.04em}
+#combo{position:absolute;right:var(--r);top:30%;text-align:right}#combo b{font-size:3em;color:#ffdb4a;line-height:1;display:block}
+#pop{position:absolute;right:var(--r);top:calc(30% + 7em);text-align:right;font-size:1.1em}
+#moves{position:absolute;left:var(--l);bottom:var(--b);display:flex;gap:.7em}#moves div{min-width:4.8em;padding:.4em .7em .35em;text-align:center;background:#0a0c18b8;transform:skewX(-9deg);border-bottom:.22em solid var(--cy)}#moves div.off{opacity:.45;border-color:#666}#moves small{display:block;color:var(--dim);font-size:.72em}
+#card{position:absolute;left:12%;right:12%;top:13%;text-align:center;padding:.8em;background:linear-gradient(90deg,#07060d00,#07060db0 30%,#07060db0 70%,#07060d00)}#card h1{font-size:2.6em;font-weight:600;line-height:1.1;text-wrap:balance}#card p{font-size:1.15em;color:var(--dim)}#card .hint{color:var(--cy)}#card .run{color:#ff6d5a;font-weight:700;font-size:1.4em}
+#toast{position:absolute;left:0;right:0;top:36%;text-align:center;font-size:1.7em;font-weight:600}
+#hook{position:absolute;width:3em;height:3em;margin:-1.5em;border:.25em solid #4dffa0;border-radius:50%;display:grid;place-content:center;font-weight:700;font-size:.95em}
+#touch .stick{position:absolute;width:8.6em;height:8.6em;margin:-4.3em;border-radius:50%;border:2px solid #fff5;background:#0a0c1840}#touch .stick b{position:absolute;left:50%;top:50%;width:3.8em;height:3.8em;margin:-1.9em;border-radius:50%;background:#fffb}
+#touch{--s:calc(clamp(56px,14.5vmin,96px)*var(--big,1))}
+#touch .k{position:absolute;width:var(--s);height:var(--s);border-radius:50%;display:grid;place-content:center;border:2px solid var(--c,#fff8);background:#0a0c1880;font-weight:700;font-size:calc(var(--s)*.185);letter-spacing:.02em;text-shadow:0 1px 3px #000}
+#touch .k.on{background:var(--c,#fff8);color:#07060d;text-shadow:none}#touch .k.off{opacity:.4}
+#touch .mini{position:absolute;top:var(--t);width:48px;height:48px;border-radius:12px;background:#0a0c1899;border:1px solid #fff4;display:grid;place-content:center;font-weight:700}
+#menu{display:flex;flex-direction:column;padding:var(--t) var(--r) var(--b) var(--l);overflow:auto;touch-action:pan-y;background:linear-gradient(100deg,#07060dd9 28%,#07060d33 70%)}
+#menu{justify-content:safe center}#menu.full{background:#07060dc7}#menu.mid{align-items:center;text-align:center}
+#menu>*{flex:none}
+h1.logo{font-size:min(5.6em,13vw);font-weight:600;line-height:1;letter-spacing:.01em;text-shadow:-.045em -.035em 0 #ff267fbf,.045em .035em 0 #19e5ffbf}h1.sub{font-size:3em;margin-bottom:.25em}
+.tag{color:var(--dim);font-size:1.15em;margin:.5em 0 1.2em}
+button{font:inherit;color:#fff;text-align:left;border:0;cursor:pointer;min-height:44px;padding:.55em 1.3em;background:#0d0f1ecc;border-left:.28em solid var(--k,var(--cy));transform:skewX(-9deg);touch-action:manipulation}
+button>*{pointer-events:none}button small{display:block;color:var(--dim);font-size:.78em}button:focus{outline:0;background:color-mix(in srgb,var(--k,var(--cy)) 55%,#0d0f1e)}
+@media(hover:hover){button:hover{background:color-mix(in srgb,var(--k,var(--cy)) 45%,#0d0f1e)}}button:disabled{opacity:.42;cursor:default}
+button.red{--k:var(--pk)}.col{display:flex;flex-direction:column;gap:.55em;width:min(23em,80vw)}.col button{font-size:1.25em}.mid .col button{text-align:center}
+.row{display:flex;gap:.6em;flex-wrap:wrap;margin:.7em 0}.mid .row{justify-content:center}.tabs button{padding:.4em 1em;min-width:3em;text-align:center}.tabs .sel{background:var(--pk)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:.6em;margin:.7em .8em}.grid button{min-height:5.6em;display:flex;flex-direction:column;justify-content:space-between;padding:.5em .9em}.grid b{font-size:1.35em}.grid em{font-style:normal;font-size:.84em;font-variant-numeric:tabular-nums}
+.set{display:grid;grid-template-columns:minmax(8em,14em) minmax(12em,24em);gap:.4em 1em;align-items:center}.set .v{display:flex;gap:.5em;align-items:center}.set button{padding:.3em .9em;text-align:center}.set .v>button:only-child{flex:1}.set i{flex:1;height:.5em;background:#fff3;position:relative}.set i b{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,var(--cy),var(--pk))}.set span{min-width:3.4em;font-variant-numeric:tabular-nums}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:.32em 1.4em;max-width:46em}.keys b{color:var(--cy);white-space:nowrap}
+.res{display:flex;gap:2em;align-items:center;margin:1em 0;text-align:left}.medal{width:7em;text-align:center;font-weight:700}.medal::before{content:"";display:block;width:5.4em;height:5.4em;margin:0 auto .5em;border-radius:50%;border:.5em solid currentColor;background:color-mix(in srgb,currentColor 45%,#000)}.big{font-size:3.4em;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.meds{display:flex;gap:1.1em;font-variant-numeric:tabular-nums;margin:.3em 0;flex-wrap:wrap}.meds span::before{content:"";display:inline-block;width:.65em;height:.65em;border-radius:50%;background:currentColor;margin-right:.35em}
+.foot{color:var(--dim);font-size:.9em;margin-top:1em}
+#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:var(--ink);font-size:1.2em;padding:2em}
+@media(max-height:480px){.set{grid-template-columns:minmax(8em,12em) minmax(12em,20em)}.col{gap:.35em}.col button{font-size:1.1em;min-height:40px;padding:.3em 1.2em}.tag{margin:.2em 0 .6em}h1.logo{font-size:3.6em}#menu{justify-content:safe center}.main .col{width:min(38em,70vw);display:grid;grid-template-columns:1fr 1fr}}
+@media(orientation:portrait){.grid{grid-template-columns:repeat(2,1fr)}#menu{justify-content:safe center}.res{flex-direction:column;gap:1em}#card{left:0;right:0}#moves{display:none}}
+.thumbs #gauge{bottom:auto;top:calc(var(--t) + 58px);font-size:.8em}
+@media(orientation:portrait){.thumbs #card{top:calc(var(--t) + 58px + 7.4em)}.thumbs #flow{left:var(--l);margin:0;width:26vw}.thumbs #fs{right:auto;left:var(--l);font-size:1.1em}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div id="tint"></div>
+<div id="hud" hidden>
+ <div id="tl"><span id="time"></span><span id="pace"></span><div id="lvl"></div><div id="cp"><span></span><i></i></div></div>
+ <div id="gauge"><svg viewBox="0 0 120 120"><circle r="50" cx="60" cy="60" stroke="#2a2e42cc" pathLength="100" stroke-dasharray="75 100"/><circle id="g1" r="50" cx="60" cy="60" stroke="#59f2ff" pathLength="100" stroke-dasharray="0 100"/><circle id="g2" r="41" cx="60" cy="60" stroke="#ffcf40" style="stroke-width:4" pathLength="100" stroke-dasharray="0 100"/></svg><div id="spd"><span></span><small>KM/H</small></div></div>
+ <div id="flow"><b></b></div><div id="fs"></div><div id="combo"></div><div id="pop"></div><div id="moves"></div><div id="hook" hidden></div><div id="card"></div><div id="toast"></div>
+</div>
+<div id="flash"></div><div id="touch" hidden></div><div id="menu" hidden></div><div id="load">Loading SKYBREAK</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

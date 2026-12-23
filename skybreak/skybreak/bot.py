@@ -305,6 +305,9 @@ def attempt(pl, leg, prm, rec=None):
                 return False
         return False
 
+    if kind == 'flow':
+        return _flow(b, a, kw, prm)
+
     if kind == 'shaft':
         base, (nx, ny), top, land = a
         if not b.run_to(base, near=0.5):
@@ -595,6 +598,92 @@ def attempt(pl, leg, prm, rec=None):
     raise ValueError(kind)
 
 
+def _flow(b, a, kw, prm):
+    """Ride a whole line of walls, bars and climbs, handing over from one to the next."""
+    take, spots, land = a
+    p, w, inp = b.p, b.p.w, b.i
+    if not b.run_to(take, near=0.1):
+        return False
+    if not kw.get('run'):
+        inp.jump = True
+        first = spots[0]
+        q = w.rails[first[1]].at(1.5)[0] if first[0] == 'B' else first[1]
+        b.toward(q[0], q[1])
+        if not b.step():
+            return False
+    k, on, gone = 0, False, 0
+    for _ in range(2400):
+        last = k >= len(spots)
+        if last and p.state == 'ground':
+            if b.landed(land, kw['tol']):
+                return True
+            b.toward(land[0], land[1])
+            gone += 1
+            if gone > 90:
+                return False
+        elif last:
+            need, v, T = b.steer(pt(land, w))
+            if (b.eta(land[2]) is None or need > max(v, 10.5) + 0.3) and p.vu < -2 and p.djump and p.state == 'air':
+                inp.jump = True
+        elif spots[k][0] == 'B':
+            r = w.rails[spots[k][1]]
+            if p.state == 'bars' and p.rail == spots[k][1]:
+                on = True
+                q, d = r.at(p.rail_s + 0.5)
+                inp.wx, inp.wy = _unit(d[0], d[1])
+            elif on:
+                k, on = k + 1, False
+                continue
+            elif p.state == 'ground':
+                b.toward(*r.at(1.0)[0][:2])       # crossing the top of a climb: jump at the edge
+                q = r.at(0.0)[0]
+                if math.hypot(q[0] - p.x, q[1] - p.y) < 2.2:
+                    inp.jump = True
+            else:
+                q, d = r.at(1.6 + prm.get('deep', 0.0))
+                need, v, T = b.steer((q[0], q[1], q[2] - P.HANG - P.HALF))
+                if p.vu < -1 and p.feet < q[2] - 3.2 and p.djump:
+                    inp.jump = True
+        elif spots[k][0] == 'W':
+            _, (ex, ey, ez), (qx, qy, qz), (nx, ny) = spots[k]
+            fx, fy = _unit(qx - ex, qy - ey)
+            if p.state == 'wall':
+                on = True
+                inp.wx, inp.wy = fx * 0.95 - nx * 0.3, fy * 0.95 - ny * 0.3
+                if (qx - p.x) * fx + (qy - p.y) * fy < prm.get('off', 0.0) or p.wall_t > 2.0:
+                    inp.jump = True
+                    inp.wx, inp.wy = fx * 0.8 + nx * 0.6, fy * 0.8 + ny * 0.6
+                    k, on = k + 1, False
+            elif on:
+                return False
+            elif p.state == 'ground':
+                b.toward(ex, ey)
+                if (ex - p.x) * fx + (ey - p.y) * fy < 4.2:
+                    inp.jump = True
+            else:
+                m = min(1.0, max(0.25, (-(p.x - ex) * nx - (p.y - ey) * ny) * -0.35))
+                m = max(m, prm.get('in', 0.6))
+                inp.wx, inp.wy = _unit(fx - nx * m, fy - ny * m)
+                if p.vu < -7 and p.djump and p.feet < ez - 1.2:
+                    inp.jump = True
+        else:
+            _, q, (fx, fy), top = spots[k]
+            if p.state == 'ground' and p.feet > top - 0.3:
+                k += 1
+                continue
+            off = -(p.x - q[0]) * fy + (p.y - q[1]) * fx
+            s = max(-0.5, min(0.5, -off * 0.6)) if p.state != 'scale' else 0.0
+            inp.wx, inp.wy = _unit(fx - fy * s, fy + fx * s)
+            if p.state == 'air' and p.vu < -4 and p.feet < q[2] - 0.5 and p.djump:
+                inp.jump = True
+        low = min(land[2], take[2]) - 9
+        if p.feet < low or any(e[0] == 'bounce' for e in p.events):
+            return False
+        if not b.step():
+            return False
+    return False
+
+
 def _unit(x, y):
     d = math.hypot(x, y) or 1.0
     return x / d, y / d
@@ -629,6 +718,9 @@ def variations(leg, lv):
                 for v in (7, 9, 5, 12) for g in (2.0, 6.0, -2.0)]
     if kind == 'wall':
         return [dict(off=o, delay=d) for d in (0, 0.3) for o in (0.0, 1.0, -1.0, 2.0, 3.0)]
+    if kind == 'flow':
+        return [dict(off=o, deep=q, delay=d) for d in (0, 0.3) for o in (0.0, 1.0, -0.8, 2.0) for q in (0.0, 1.2)] + \
+            [{'off': 0.5, 'in': i} for i in (0.3, 0.9)]
     if kind == 'shaft':
         return [dict(left=l, delay=d) for d in (0, 0.2) for l in (True, False)]
     if kind == 'rail':

@@ -1,23 +1,27 @@
 # SKYBREAK controls
 
-| Key | Move | From level |
-|---|---|---|
-| W A S D | Move (relative to the camera) | 1 |
-| Mouse | Look | 1 |
-| Shift | Sprint: hold it, most jumps are measured at sprint speed | 1 |
-| Space | Jump, double jump in the air, hold for full height | 1 |
-| Ctrl (ground) | Slide under bars; jump out of a slide for extra distance | 1 |
-| Run at a low block | Vault, automatic | 1 |
-| Jump at a striped wall | Wall run, automatic; Space jumps off | 11 |
-| Space against a wall | Wall jump, chain it between walls | 21 |
-| Q | Air dash, refreshed by the ground or a wall | 31 |
-| E (hold, release) | Grapple a glowing ring, let go on the upswing to launch | 41 |
-| Land on a rail | Grind; Space + A or D hops to the next rail | 51 |
-| Ctrl (air) | Slam: the farther you fall, the higher you bounce | 61 |
-| Purple pads | Flip gravity | 71 |
-| F | Slow time for 2 seconds | 81 |
-| Q into a glowing wall | Phase dash | 91 |
-| 1 2 3 4 (air) | Front flip, backflip, spin, corkscrew. Finish before you land | 1 |
-| R | Restart at checkpoint | |
-| P or Tab | Pause | |
-| Esc | Quit and restore Blender | |
+| Move | Keyboard and mouse | Controller (Xbox / PlayStation) | Touch | From level |
+|---|---|---|---|---|
+| Move | W A S D | Left stick | Left thumb | 1 |
+| Look | Mouse | Right stick | Drag the right side | 1 |
+| Sprint | Shift | Push the stick fully | Push fully | 1 |
+| Jump, double jump | Space | A / ✕ | JUMP | 1 |
+| Slide; let go of bars and walls | Ctrl (browser: C or right click) | B / ○ | SLIDE | 1 |
+| Vault | Run at a low block | same | same | 1 |
+| Climb | Run at a wall with holds; jump leaps higher | same | same | 1 |
+| Monkey bars | Jump at them; run off the end or jump to fling | same | same | 1 |
+| Wall run | Jump at a striped wall; jump again to leave it | same | same | 11 |
+| Wall jump | Jump against a wall | same | same | 21 |
+| Air dash | Q | X / □ or RB / R1 | DASH | 31 |
+| Grapple: hold, let go to launch | E | RT / R2 or Y / △ | HOOK | 41 |
+| Grind | Land on a rail; jump and lean to hop to the next | same | same | 51 |
+| Slam: farther fall, higher bounce | Ctrl in the air | B / ○ in the air | SLAM | 61 |
+| Flip gravity | Step on a purple pad | same | same | 71 |
+| Slow time | F | LB / L1 | SLOW | 81 |
+| Phase | Dash into a glowing wall | same | same | 91 |
+| Tricks: finish before you land | 1 2 3 4 | D-pad | TRICK | 1 |
+| Restart at checkpoint | R | View / Share | ↺ | |
+| Pause | P or Tab | Menu / Options | II | |
+| Quit and restore Blender | Esc | | | |
+
+The controller and touch columns are for the browser version.

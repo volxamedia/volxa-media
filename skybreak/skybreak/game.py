@@ -170,6 +170,8 @@ class Game:
         self.squash, self.squash_v = 1.0, 0.0
         self.land_t = 0.0
         self.step_side = 0
+        self.low = 0.0              # camera dips under monkey bars
+        self.style, self.style_n, self.hang_t = None, 0, 9.0
         self.result = None
         self.ghost_data, self.ghost_rec = None, []
         self.warp = False
@@ -498,6 +500,7 @@ class Game:
         p, fxs, pal = self.pl, self.fx, self.view.pal
         q = (x, y, z)
         S = self.save['settings']
+        self.restyle(name, val)
         if name in ('jump', 'djump', 'dash', 'slide', 'vault', 'wallrun', 'walljump', 'grapple', 'release', 'rail', 'slam',
                     'slamhit', 'bounce', 'flip', 'slow', 'checkpoint', 'gem', 'clean', 'flow', 'die', 'respawn', 'bonk',
                     'badland', 'crack', 'nograpple', 'finish'):
@@ -506,8 +509,12 @@ class Game:
             self.sound('jump', 1.0, .85)
         elif name == 'mantle':
             self.sound('vault', .8, 1.1)
-        elif name == 'railoff':
-            self.sound('release', .6)
+        elif name in ('railoff', 'fling', 'barsdrop'):
+            self.sound('release', .6, 1.0 if name == 'railoff' else 1.2)
+        elif name == 'bars':
+            self.sound('vault', .9, 1.35)
+        elif name in ('scale', 'leap'):
+            self.sound('wallrun', .8, 1.2 if name == 'scale' else 1.4)
         elif name == 'trickstart':
             self.sound('trick')
         if name == 'jump' or name == 'slidejump':
@@ -532,6 +539,12 @@ class Game:
         elif name == 'dash':
             self.shake = max(self.shake, .06)
             fxs.burst((x, y, z + 1), 18, pal['trim'], 2.5, 1.5, .09, .4, 0, (-p.ddx * 7, -p.ddy * 7, 0))
+        elif name in ('bars', 'fling'):
+            self.squash_v += 2.0
+            self.hang_t = 0.0
+            fxs.burst((x, y, z + 2.1), 12, pal['accent'], 2.6, 1.5, .06, .4)
+        elif name in ('scale', 'leap'):
+            fxs.burst((x, y, z + .4), 10, (.6, .6, .65), 1.6, 2.2, .08, .4, 4)
         elif name in ('wallrun', 'walljump'):
             fxs.burst((x, y, z + .3), 10, pal['trim'], 2.5, 2, .07, .4)
         elif name == 'flip':
@@ -573,6 +586,15 @@ class Game:
         elif name == 'finish' and self.screen == 'play' and not self.demo:
             self.finish()
         self.shake = min(self.shake, .5) * (1 if S['shake'] else 0)
+
+    def restyle(self, name, val):
+        """Free style: dress an ordinary move up with the next vault, twist, flip or roll."""
+        if name == 'land' and val > 3.2 and self.pl.speed > 7:
+            name = 'roll'
+        if name in C.STYLE:
+            k = self.style_n = self.style_n + 1
+            turn, secs, pose = C.STYLE[name][k % len(C.STYLE[name])]
+            self.style = [turn, secs, pose, 0.0, name]
 
     def finish(self):
         p, n, sv = self.pl, self.lv.n, self.save
@@ -685,6 +707,8 @@ class Game:
             h = math.atan2(p.vy, p.vx)
         elif self.screen == 'results':
             h = self.face
+        elif p.state == 'scale':
+            h = math.atan2(-p.wn[1], -p.wn[0])
         else:
             h = math.atan2(p.vy, p.vx) if sp > .8 else self.face
         d = (h - self.face + math.pi) % P.TAU - math.pi
@@ -726,15 +750,36 @@ class Game:
         elif st == 'rail':
             pose = C.POSES['grind']
             self.fx.burst((x, y, z - p.g * p.H), 2, (1, .8, .35), 2.5, 2.5, .045, .4, 12, (-p.vx * .25, -p.vy * .25, 1))
+        elif st == 'bars':
+            self.phase += abs(p.rail_v) * dt / 3.2
+            self.hang_t += dt
+            pose = C.bars_pose(self.phase, abs(p.rail_v) / 7)
+            rate = 26
+        elif st == 'scale':
+            self.phase += (abs(p.vu) + sp) * dt / 2.6
+            pose = C.scale_pose(self.phase, (abs(p.vu) + sp) / 4)
+            rate = 26
         else:
             pose = C.POSES[{'swing': 'grapple', 'dash': 'dash', 'slam': 'slam', 'climb': 'vault'}.get(st) or
                            ('jump' if p.vu > -1.5 else 'fall')]
             rate = 24 if st in ('dash', 'climb', 'slam') else 11
+        if self.style:
+            # keep a started turn going to its end, faster once the next move has begun
+            o = self.style
+            free = st in (('ground', 'climb') if o[4] in ('vault', 'roll') else ('air',)) and not p.sliding
+            o[3] += dt / o[1] * (1 if free else 3)
+            if o[3] >= 1 or p.trick or p.dead > 0 or not free and not o[0]:
+                self.style = None
+            else:
+                if o[0]:
+                    flip = C.trick_quat(o[0], o[3])[0]
+                if free and o[3] < .8:
+                    pose, rate = C.POSES[o[2]], 24
         self.land_t -= dt
         if int(self.phase * 2) != int(cyc * 2):
             self.step_side ^= 1
-            self.sound('step%d' % self.step_side, 1.0, random.uniform(.85, 1.15))
-            if sp > 9:
+            self.sound('step%d' % self.step_side, 1.0, random.uniform(.85, 1.15) * (1.7 if st == 'bars' else 1))
+            if sp > 9 and st != 'bars':
                 self.fx.burst((x, y, z - p.g * p.H), 2, (.4, .4, .45), 1, .6, .08, .3, 1)
         drag = min(1.0, math.sqrt(sp ** 2 + p.vu ** 2 * .5 + .01) / 11) if st != 'ground' or sp > 1 else .08
         pose = dict(pose, **C.scarf_pose(self.t, drag, P.clamp(-p.vu / 14, -1, 1) if st != 'ground' else 0, P.clamp(d * 3, -1, 1)))
@@ -753,10 +798,16 @@ class Game:
             extra = Quaternion().slerp(extra, .75)
         elif st == 'wall' and p.wn:
             extra = Quaternion(fwd, .16 * (1 if side > 0 else -1))
+        elif st == 'bars':              # swing from the hands: a big swing on the catch, a small one per grab
+            a = 1.0 * math.exp(-2.6 * self.hang_t) * math.sin(6.5 * self.hang_t + .5) + \
+                .26 * math.sin(self.phase * 2 * P.TAU) * min(1, abs(p.rail_v) / 6)
+            extra = Quaternion((math.sin(self.face), -math.cos(self.face), 0), a)
         q = extra @ roll @ Quaternion((0, 0, 1), self.face - math.pi / 2)
         upv = q @ Vector((0, 0, 1))
         o.rotation_quaternion = q
         o.location = Vector((x, y, z)) - upv * p.H
+        if st == 'bars':
+            o.location = Vector((x, y, z + P.HANG)) - upv * (P.HANG + p.H)
         w = 1 / math.sqrt(self.squash)
         o.scale = (w, w, self.squash) if p.dead <= 0 else (.001,) * 3
         # grapple rope from the raised hand
@@ -797,8 +848,9 @@ class Game:
         over = max(0.0, self.world.raycast((x, y, z), tuple(up), .62, .30) - .02)
         self.lift = min(over, self.lift + 2.5 * dt)
         head = Vector((x, y, z)) + up * self.lift
-        want = 5.4 + min(1.6, max(0, p.speed - 9) * .12) + (1.0 if p.state in ('swing', 'rail') else 0)
-        back = -look * want + up * .55 + right * .25
+        want = 5.4 + min(1.6, max(0, p.speed - 9) * .12) + (1.0 if p.state in ('swing', 'rail', 'bars') else 0)
+        self.low += ((p.state == 'bars') - self.low) * (1 - math.exp(-(6 if p.state == 'bars' else 1.8) * dt))
+        back = -look * want + up * (.55 - 1.9 * self.low) + right * .25
         L = back.length
         d = back / L
         # the camera is a small sphere: it stops before touching anything solid

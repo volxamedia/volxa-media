@@ -12,8 +12,8 @@ CY, PK, WH, DIM = (.1, .9, 1), (1, .15, .55), (1, 1, 1), (.80, .86, .96)
 MEDALS = [('DIAMOND', (.55, .95, 1)), ('GOLD', (1, .78, .15)), ('SILVER', (.78, .82, .9)), ('BRONZE', (.85, .48, .22))]
 MOVES = [('jump', 'SPACE', 'JUMP', 1), ('slide', 'CTRL', 'SLIDE', 1), ('dash', 'Q', 'DASH', 31), ('grapple', 'E', 'GRAPPLE', 41),
          ('slam', 'CTRL', 'SLAM', 61), ('slow', 'F', 'SLOW', 81), ('phase', 'Q', 'PHASE', 91)]
-CONTROLS = [('W A S D', 'Move'), ('MOUSE', 'Look'), ('SPACE', 'Jump, double jump, jump off walls and rails'), ('SHIFT', 'Sprint'),
-            ('CTRL', 'Slide on the ground, slam in the air'), ('Q', 'Air dash, and phase through glowing walls'),
+CONTROLS = [('W A S D', 'Move'), ('MOUSE', 'Look'), ('SPACE', 'Jump, double jump, leap off walls, bars and rails'), ('SHIFT', 'Sprint'),
+            ('CTRL', 'Slide, let go of bars and walls, slam in the air'), ('Q', 'Air dash, and phase through glowing walls'),
             ('E (hold)', 'Grapple a ring, let go to launch'), ('F', 'Slow time for 2 seconds'), ('1 2 3 4', 'Front flip, backflip, spin, corkscrew'),
             ('R', 'Restart at checkpoint'), ('P or TAB', 'Pause'), ('ESC', 'Quit SKYBREAK')]
 
@@ -166,7 +166,7 @@ def draw_hud(u, g):
     s, w, h, p, lv = u.s, u.w, u.h, g.pl, g.lv
     pal = g.view.pal
     # speed lines
-    k = max(0.0, min(1.0, (p.speed - 13) / 11)) if not p.dead > 0 else 0
+    k = max(0.0, min(1.0, (p.pace - 13) / 11)) if not p.dead > 0 else 0
     if p.state == 'dash':
         k = 1.0
     if p.flow_t > 0:
@@ -203,11 +203,11 @@ def draw_hud(u, g):
     cx, cy = w - 120 * s, 104 * s
     u.disc(cx, cy, 74 * s, (.01, .01, .04), .55, 36)
     top = P.SPRINT + P.MOM_SPEED + P.FLOW_SPEED + 6
-    f = min(1.0, p.speed / top)
+    f = min(1.0, p.pace / top)
     u.disc(cx, cy, 72 * s, (.2, .22, .32), .8, 36, -2.36, .75, .84)
     u.disc(cx, cy, 72 * s, PK if p.flow_t > 0 else CY, 1, 36, -2.36, .75 * f, .84)
     u.disc(cx, cy, 57 * s, (1, .8, .2), .95, 30, -2.36, .75 * p.mom, .88)
-    u.text(cx, cy - 8 * s, '%.0f' % (p.speed * 3.6), 36, WH, 1, 'c')
+    u.text(cx, cy - 8 * s, '%.0f' % (p.pace * 3.6), 36, WH, 1, 'c')
     u.text(cx, cy - 28 * s, 'KM/H', 12, DIM, 1, 'c')
     # flow meter and combo
     bw = 360 * s

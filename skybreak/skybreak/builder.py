@@ -362,6 +362,130 @@ class Builder:
         b = self.dyn
         return b if b is not None and b.seg == self.seg else None
 
+    # ---------------- climbing, monkey bars and the lines that link them --
+    def _holds(self, f, h, L, u=0.0, w=None):
+        """A cliff at f whose front face is covered in climbing holds; its top is walkable."""
+        w = w or self.W + 1.0
+        t = h + 3.0                              # the face reaches below the take-off height
+        b = self.box('climb', f + L / 2, 0, u + h - t / 2, L / 2, w / 2, t / 2, role='climb')
+        return b, ('C', self.at(f, 0, u) + (None,), self._fwd(), self.z + u + h)
+
+    def _fwd(self):
+        return math.cos(self.yaw), math.sin(self.yaw)
+
+    def _hang(self, f, L, u, l=0.0, dz=0.0, bend=0.0, wave=0.0):
+        """Monkey bars from f to f + L with the bars u above the take-off."""
+        N = max(4, int(L / 1.0))
+        pts, x, y, a = [], f, l, 0.0
+        for i in range(N + 1):
+            v = i / N
+            pts.append(self.at(x, y, u + dz * (3 * v * v - 2 * v ** 3) + wave * math.sin(math.pi * v)))
+            a = math.radians(bend) * (v + 0.5 / N)
+            x += L / N * math.cos(a)
+            y += L / N * math.sin(a)
+        self.rails.append(Rail(pts, self.seg, True))
+        return ('B', len(self.rails) - 1), pts
+
+    def s_climb(self, h=6.0, L=7.0):
+        """Run at a wall, up it, and over the top without stopping."""
+        h = h * self.scale()
+        self.slab(0, 5, self.W)
+        b, spot = self._holds(5, h, L)
+        self.jump('climb', h, h, max=40.0)
+        self.leg('flow', self.at(2.0) + (None,), [spot], self.at(5 + 2.5, 0, h) + (None,), tol=(L, self.W), run=True)
+        self.node(4.2)
+        self.node(4.6, 0, h)
+        self.go(5 + L, 0, h)
+        self.node()
+
+    def s_bars(self, L=10.0, bend=0.0, dz=0.0, n=1):
+        """Cross a gap hand over hand. With n > 1 you fling from one set to the next."""
+        n = int(n)
+        L = L * self.scale()
+        take, spots = self.at(-0.3) + (None,), []
+        f, u = 1.8, 3.7
+        for i in range(n):
+            s, pts = self._hang(f, L, u, 0.0, dz, bend if i == n - 1 else 0.0)
+            spots.append(s)
+            for q in pts[1:-1:3]:
+                self.path.append((q[0], q[1], q[2] - 2.1))
+            self.jump('bars', 1.8 if i == 0 else self._lache(), 0, max=5.2)
+            f += L + self._lache()
+            u += dz
+        pts = self.rails[-1].pts
+        a = math.radians(bend)
+        if self.net:
+            self.box('bounce', L / 2, 0, -3.4, L / 2 + 5, 6, 0.3, power=5.6, role='net')
+        x, y, z = pts[-1]
+        self.x, self.y, self.z = x, y, z - 3.7 - dz * 0
+        self.yaw += a
+        self.slab(2.6, 7, self.W)
+        self.leg('flow', take, spots, self.at(2.6 + 2.4) + (None,), tol=(7, self.W))
+        self.go(9.6)
+        self.node()
+
+    def _lache(self):
+        """Gap between two sets of bars."""
+        return 2.6 + 1.6 * self.d
+
+    def s_flow(self, line='BC', k=1.0, h=6.0, side='L'):
+        """One unbroken line without touching the floor. W wall run, B monkey bars, C climb.
+
+        Every letter hands over to the next: off the wall onto the bars, off the bars into a
+        wall climb, over the top and running.
+        """
+        s = 1 if side == 'L' else -1
+        k = k * self.scale()
+        take, spots = self.at(-0.3) + (None,), []
+        f, u, was = 0.0, 0.0, None
+        W, B = (8.0 + 2.5 * self.d) * k, (6.0 + 3.0 * self.d) * k
+        end = 0
+        for i, ch in enumerate(line):
+            if ch == 'W':
+                f += {None: 2.5, 'W': 1.6, 'B': 2.4}[was]
+                y = (2.3 if was is None else 2.0 if was == 'B' else 2.7) * s
+                self.box('wall', f + W / 2, y + 0.4 * s, u + 1.8, W / 2, 0.4, 4.2, role='wall')
+                spots.append(('W', self.at(f + 1.4, y, u + 1), self.at(f + W - 1.2, y, u + 1), self._n(-s)))
+                self.jump('wall', W, 0, max=18.5)
+                self.node(f + W / 2, 0, u + .5)
+                f += W
+                s = -s
+            elif ch == 'B':
+                f += {None: 1.8, 'W': 1.8, 'B': self._lache()}[was]
+                q, pts = self._hang(f, B, u + 3.7, 0.0, 0.0, 0.0, -0.5)
+                spots.append(q)
+                self.jump('bars', {None: 1.8, 'W': 1.8, 'B': self._lache()}[was], 0, max=5.2)
+                self.node(f + B / 2, 0, u + 1.5)
+                f += B
+            else:
+                f += {None: 5.0, 'W': 4.2, 'B': 3.2}[was]
+                if was is None:
+                    self.slab(0, f, self.W)
+                L = 7.0 if i == len(line) - 1 else 5.0
+                b, q = self._holds(f, h, L, u)
+                spots.append(q)
+                self.jump('climb', h, h, max=40.0)
+                self.node(f - .6, 0, u + 1)
+                self.node(f - .4, 0, u + h)
+                f += L
+                u += h
+                if i < len(line) - 1:
+                    self.node(f, 0, u)
+                    ch = None
+            was = ch
+        if line[-1] == 'C':
+            land = self.at(f - 7 + 2.5, 0, u) + (None,)
+        else:
+            g = 2.6 if was == 'B' else 3.0
+            f += g + 7
+            self.slab(f - 7, 7, self.W, u)
+            land = self.at(f - 4.6, 0, u) + (None,)
+        self.leg('flow', take, spots, land, tol=(7, self.W), run=line[0] == 'C')
+        if self.net:
+            self.box('bounce', f / 2 - 3, 0, -3.4, f / 2 - 2, 6, 0.3, power=5.6, role='net')
+        self.go(f, 0, u)
+        self.node()
+
     # ---------------- world 2: wall runs and trains --
     def s_wr(self, L=12.0, side='L', role='wall', belt=0.0):
         """A gap crossed along one wall."""

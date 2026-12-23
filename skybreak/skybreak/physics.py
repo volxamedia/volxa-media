@@ -35,6 +35,11 @@ GRAPPLE_RANGE, GRAPPLE_MIN = 21.0, 4.0
 RAIL_MIN, RAIL_MAX, RAIL_SNAP = 12.0, 24.0, 0.95
 RAIL_JUMP_V, RAIL_LEAN = 10.0, 6.5
 SLAM_V = 34.0
+HANG = 1.22                          # from the hands on a monkey bar down to the hips
+BARS_V, BARS_MAX, BARS_SNAP = 9.0, 15.0, 1.0
+BARS_JUMP_V, FLING_V, FLING_BOOST = 9.5, 7.0, 1.5
+SCALE_V, SCALE_RUN, SCALE_SIDE = 6.5, 11.0, 4.5     # wall climbing: steady, first steps, sideways
+LEAP_V = 9.0                         # a leap up the wall
 FLIP_CD = 0.35
 SLOW_T, SLOW_CD, SLOW_K = 2.0, 6.0, 0.3
 RESPAWN_T = 0.35
@@ -64,7 +69,7 @@ class Box:
     def __init__(self, kind, x, y, z, hx, hy, hz, yaw=0.0, sl=0.0, role=None, motion=None,
                  belt=0.0, power=0.0, seg=-1, collapse=False):
         self.i = -1
-        self.kind = kind            # solid wall kill bounce drum flip phase
+        self.kind = kind            # solid wall climb kill bounce drum flip phase
         self.x, self.y, self.z, self.hx, self.hy, self.hz = x, y, z, hx, hy, hz
         self.yaw, self.c, self.s, self.sl = yaw, math.cos(yaw), math.sin(yaw), sl
         self.role = role or kind
@@ -138,8 +143,10 @@ class Box:
 
 
 class Rail:
-    def __init__(self, pts, seg=-1):
-        self.pts, self.seg = pts, seg
+    """A line to grind along, or with ``hang`` a row of monkey bars to swing under."""
+
+    def __init__(self, pts, seg=-1, hang=False):
+        self.pts, self.seg, self.hang = pts, seg, hang
         self.cum = [0.0]
         for a, b in zip(pts, pts[1:]):
             self.cum.append(self.cum[-1] + math.dist(a, b))
@@ -392,6 +399,7 @@ class Player:
         self.rail_s = self.rail_v = 0.0
         self.rail_cd = 0.0
         self.rail_last = None
+        self.scale_v = 0.0
         self.slam_z = 0.0
         self.apex = self.z
         self.flip_cd = 0.0
@@ -422,6 +430,13 @@ class Player:
     @property
     def speed(self):
         return math.hypot(self.vx, self.vy)
+
+    @property
+    def pace(self):
+        """Speed for the dial: climbing counts, and going over a ledge does not read as a stop."""
+        if self.state == 'climb':
+            return math.hypot(self.climb[3], self.climb[4])
+        return max(self.speed, abs(self.vu)) if self.state == 'scale' else self.speed
 
     @property
     def feet(self):
@@ -528,6 +543,10 @@ class Player:
             self._climb()
         elif st == 'rail':
             self._grind(inp)
+        elif st == 'bars':
+            self._bars(inp)
+        elif st == 'scale':
+            self._scale(inp)
         else:
             if inp.dash and self.can['dash'] and self.dashes > 0 and self.dash_cd <= 0:
                 self._start_dash(inp)
@@ -547,7 +566,7 @@ class Player:
                 self._air(inp)
             if self.state != 'climb':
                 self._move(inp)
-        if self.state not in ('ground', 'rail'):
+        if self.state not in ('ground', 'rail', 'bars', 'scale'):
             self.air_t += DT
             h = self.g * self.z
             if h > self.apex:
@@ -958,7 +977,7 @@ class Player:
             return
         f = self.feet
         for k, r in enumerate(self.w.rails):
-            if k == self.rail_last and self.rail_cd > 0:
+            if r.hang or k == self.rail_last and self.rail_cd > 0:
                 continue
             hit = r.nearest(self.x, self.y, f)
             if hit and hit[0] < RAIL_SNAP and hit[1] < r.length - 0.6:
@@ -1017,6 +1036,155 @@ class Player:
             if b.kind == 'kill' and self._touch_kill(b):
                 self.die('hazard')
                 return
+
+    # -- monkey bars --
+    def _try_bars(self):
+        """Catch a row of bars with both hands, at any speed and from either side."""
+        if self.vu > 5.5 or self.g < 0:
+            return
+        for k, r in enumerate(self.w.rails):
+            if not r.hang or k == self.rail_last and self.rail_cd > 0:
+                continue
+            hit = r.nearest(self.x, self.y, self.z + HANG)
+            if hit and hit[0] < BARS_SNAP and 0.05 < hit[1] < r.length - 0.6:
+                p, d = r.at(hit[1])
+                if self.sliding:
+                    self._unslide()
+                self._bank()
+                self.rail = k
+                self.rail_s = hit[1]
+                self.rail_v = clamp(self.vx * d[0] + self.vy * d[1], -BARS_MAX, BARS_MAX)
+                self.state = 'bars'
+                self.ground = None
+                self.refresh()
+                self.chain(0.18)
+                self.ev('bars')
+                return
+
+    def _bars(self, inp):
+        """Swing hand over hand. Letting go at the end flings you on."""
+        r = self.w.rails[self.rail]
+        p, d = r.at(self.rail_s)
+        want = (inp.wx * d[0] + inp.wy * d[1]) * (BARS_V + 1.5 * self.mom)
+        k = 5.0 if abs(self.rail_v) > abs(want) and self.rail_v * want > 0 else 30.0
+        self.rail_v += clamp(want - self.rail_v, -k * DT, k * DT)
+        self.rail_v = clamp(self.rail_v - d[2] * G * 0.25 * DT, -BARS_MAX, BARS_MAX)
+        self.rail_s += self.rail_v * DT
+        off = self.rail_s >= r.length - 0.05 and self.rail_v > 0
+        if self.rail_s <= 0.05 and self.rail_v < 0:      # the near end is a stop, not a drop
+            self.rail_s, self.rail_v = 0.05, 0.0
+        p, d = r.at(self.rail_s)
+        self.x, self.y, self.z = p[0], p[1], p[2] - HANG
+        self.vx, self.vy, self.vu = d[0] * self.rail_v, d[1] * self.rail_v, 0.0
+        if off or self.buf > 0 or inp.slide:
+            self.state = 'air'
+            self.rail_last, self.rail_cd = self.rail, 0.5
+            self.rail = None
+            self.air_t = 0.0
+            self.apex = self.z
+            self.jumped = False
+            sp = self.speed
+            if inp.slide and self.buf <= 0 and not off:
+                self.ev('barsdrop')
+            else:
+                if sp > 1:
+                    b = min(sp + FLING_BOOST, MAX_SPEED) / sp
+                    self.vx *= b
+                    self.vy *= b
+                self.vu = BARS_JUMP_V if self.buf > 0 else FLING_V
+                self.buf = 0.0
+                self.chain(0.12)
+                self.ev('fling')
+        for b in self.w.near(self.x, self.y):
+            if b.kind == 'kill' and self._touch_kill(b):
+                self.die('hazard')
+                return
+
+    # -- wall climbing --
+    def _try_scale(self, inp, nx, ny, top, b):
+        """Run up a wall with holds on it, then keep climbing."""
+        if b.kind != 'climb' or top <= CLIMB or -(inp.wx * nx + inp.wy * ny) < 0.35 or self.vu < -30:
+            return False
+        if self.sliding:
+            self._unslide()
+        self._bank()
+        self.trick = 0
+        self.scale_v = max(SCALE_RUN if self.state == 'ground' else SCALE_V + 2.0, self.vu)
+        self.state = 'scale'
+        self.ground = None
+        self.wall = b
+        self.wn = (nx, ny)
+        self.vx = self.vy = self.vu = 0.0
+        self.refresh()
+        self.chain(0.15)
+        self.ev('scale')
+        return True
+
+    def _scale(self, inp):
+        b = self.wall
+        nx, ny = self.wn
+        up = -(inp.wx * nx + inp.wy * ny)
+        side = -inp.wx * ny + inp.wy * nx
+        if self.buf > 0:
+            self.buf = 0.0
+            if up > -0.3 and abs(side) < 0.75:   # leap for a higher hold
+                self.scale_v = max(self.scale_v, 0.0) * 0.3 + LEAP_V
+                self.chain(0.05)
+                self.ev('leap')
+            else:                                # or kick off
+                self.vx, self.vy = nx * WALLJUMP_OUT - ny * side * 6, ny * WALLJUMP_OUT + nx * side * 6
+                self.vu = WALLJUMP_V
+                self._leave_wall(False)
+                self.jumped = True
+                self.chain(0.12)
+                self.ev('walljump')
+                return
+        elif inp.slide:
+            self.vx, self.vy, self.vu = nx * 3, ny * 3, 0.0
+            self._leave_wall(False)
+            return
+        want = up * SCALE_V if abs(up) > 0.3 else 0.0
+        self.scale_v += clamp(want - self.scale_v, -16 * DT, 45 * DT)
+        self.vx, self.vy, self.vu = -ny * side * SCALE_SIDE, nx * side * SCALE_SIDE, self.scale_v
+        self.x += self.vx * DT
+        self.y += self.vy * DT
+        self.z += self.vu * DT * self.g
+        # stay on the face
+        cx, cy, cz, c, s = b.pose(self.w.ht)
+        dx, dy = self.x - cx, self.y - cy
+        lx, ly = dx * c + dy * s, -dx * s + dy * c
+        mx, my = nx * c + ny * s, -nx * s + ny * c
+        if abs(mx) > 0.5:
+            lx = (b.hx + RADIUS) * (1 if mx > 0 else -1)
+            ly = clamp(ly, -b.hy, b.hy)
+        else:
+            ly = (b.hy + RADIUS) * (1 if my > 0 else -1)
+            lx = clamp(lx, -b.hx, b.hx)
+        self.x, self.y = cx + lx * c - ly * s, cy + lx * s + ly * c
+        lz = self.g * (self.z - cz)
+        top = b.hz - (lz - self.H)
+        for k in self.w.near(self.x, self.y):
+            if k.kind == 'kill' and self._touch_kill(k):
+                self.die('hazard')
+                return
+        if top < CLIMB - 0.25 and self.scale_v > 0:
+            # over the lip at a run
+            z = self.z + self.g * (top + 0.05)
+            t = (self.x - nx * (RADIUS + 0.75), self.y - ny * (RADIUS + 0.75), z)
+            if self.w.free(t[0], t[1], z, self.H - 0.03):
+                self.climb = [0.0, (self.x, self.y, self.z), t, -nx * 10.0, -ny * 10.0]
+                self.state = 'climb'
+                self.wall = None
+                self.chain(0.12)
+                self.ev('mantle')
+            else:
+                self.scale_v = 0.0
+        elif lz + self.H < -b.hz + 0.2:
+            self._leave_wall(False)
+        elif self.scale_v < 0:
+            q = self.w.raycast((self.x + nx * 0.1, self.y + ny * 0.1, self.z), (0.0, 0.0, -float(self.g)), 1.2, 0.0)
+            if q < self.H + 0.05:
+                self._leave_wall(False)
 
     # -- vault / mantle --
     def _climb(self):
@@ -1094,6 +1262,8 @@ class Player:
                     side = hit
             if side:
                 nx, ny, top, impact, b = side
+                if self.state in ('ground', 'air', 'dash') and self._try_scale(inp, nx, ny, top, b):
+                    return
                 if self.state in ('ground', 'air', 'wall', 'dash') and self._try_climb(inp, nx, ny, top, b, vin):
                     return
                 if impact > 7.5 and self.state == 'ground':
@@ -1123,6 +1293,8 @@ class Player:
             self._try_wall(inp)
         if self.state in ('air', 'dash'):
             self._try_rail()
+        if self.state in ('air', 'dash'):
+            self._try_bars()
         if self.sliding and self.state == 'air':
             if self.w.free(self.x, self.y, self.z + self.g * (HALF - HALF_SLIDE), HALF - 0.02):
                 self._unslide()
