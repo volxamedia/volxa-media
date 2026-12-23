@@ -7,6 +7,7 @@ local Runner, Avatar, Poses = require(script.Parent.Runner), require(script.Pare
 local Trove = require(script.Parent.Lib.Trove)
 local V, CF, RGB = Vector3.new, CFrame.new, Color3.fromRGB
 local N = Enum.Material.Neon
+local Flair = require(script.Parent.Flair)
 local AV = {}
 AV.__index = AV
 
@@ -196,15 +197,16 @@ function AV:lobby(o)
 	end
 end
 -- the three best on the podium, or whoever the caller hands over: models[i] is an avatar model or nil
-function AV:statue(i, model, at, yaw, pose)
+function AV:statue(i, model, at, yaw, pose, wear)      -- wear: their outfit, and the dance of a winner
 	local old = self.statues[i]
 	if old then
-		if old.src == model then return old end
+		if old.src == model and not wear then return old end
+		if old.flair then old.flair:destroy() end
 		old.run:hide() old.run.model:Destroy()
 		if old.a then old.a.model:Destroy() end
 	end
 	local run = Runner.new(self.folder, false)
-	local s = {src = model, run = run, at = at, yaw = yaw, pose = pose or "cheer"}
+	local s = {src = model, run = run, at = at, yaw = yaw, pose = pose or "cheer", wear = wear, flair = wear and Flair.new(self.folder, .6)}
 	if model then
 		local ok, a = pcall(function() return Avatar.new(model:Clone(), Poses.BONES, self.folder) end)
 		if ok and a then s.a = a run:wear(a) end
@@ -250,10 +252,21 @@ function AV:update(world, p, pos, eye, t, dt)
 			if self.found and self.found[tostring(i)] then c.g:hide() else c.g:move(CF(c.at + V(0, 0, .12 * math.sin(t * 2 + i))) * CFrame.Angles(0, 0, t * 2 + i)) end
 		end
 	end
+	for _, s in self.statues do                    -- the podium after a match: dancing winners need every frame
+		if s.wear then
+			local dance = s.emote or s.pose == "cheer" and s.wear.dance
+			s.emoteT = (s.emoteT or 0) - dt
+			if s.emoteT <= 0 then s.emote = nil end
+			s.run:pose(if Flair.POSE[dance] then Flair.POSE[dance](t) elseif s.pose == "cheer" then Poses.POSES.cheer else Poses.idle_pose(t + s.at.X), Poses.scarf_pose(t, .1), math.max(dt, 1e-4), 14)
+			s.run:place(CF(s.at) * CFrame.Angles(0, 0, s.yaw - math.pi / 2), 1, false, "touch")
+			s.flair:follow(dt, s.run, {wear = s.wear, v = 0, on = true, flow = s.pose == "cheer"})
+		end
+	end
 	self.sT = (self.sT or 0) - dt
 	if self.sT <= 0 then
 		self.sT = .1
 		for i, s in self.statues do
+			if s.wear then continue end
 			s.run:pose(if s.pose == "cheer" then Poses.POSES.cheer else Poses.idle_pose(t + s.at.X), Poses.scarf_pose(t, .1), .1, 12)
 			s.run:place(CF(s.at) * CFrame.Angles(0, 0, s.yaw - math.pi / 2), 1)
 		end
@@ -262,7 +275,7 @@ end
 function AV:write(key, text) local b = self.boards[key] if b and b.Text ~= text then b.Text = text end end
 function AV:reset() end
 function AV:destroy()
-	for _, s in self.statues do s.run:hide() end
+	for _, s in self.statues do s.run:hide() if s.flair then s.flair:destroy() end end
 	self.statues, self.movers = {}, {}
 	self.trove:Destroy()
 end

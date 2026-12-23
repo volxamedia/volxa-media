@@ -3,6 +3,7 @@
 local Market = game:GetService("MarketplaceService")
 local Shop, FxC = require(script.Parent.ShopConfig), require(script.Parent.EffectsConfig)
 local ShopUi = {tab = "boosts", pick = "neon", price = {}, note = ""}
+local Items, Season = require(script.Parent.TagShopConfig), require(script.Parent.SeasonConfig)
 local RGB = Color3.fromRGB
 local GOLD, GREEN, DIM, INK, SOFT = RGB(255, 207, 64), RGB(77, 255, 154), RGB(150, 160, 185), RGB(12, 14, 28), RGB(190, 200, 220)
 ShopUi.GOLD = GOLD
@@ -11,7 +12,7 @@ local PRODUCT, PASS, EFFECT = {}, {}, {}
 for _, p in Shop.PRODUCTS do PRODUCT[p.key] = p end
 for _, p in Shop.PASSES do PASS[p.key] = p end
 for _, e in FxC.EFFECTS do EFFECT[e.key] = e end
-ShopUi.PRODUCT, ShopUi.PASS, ShopUi.EFFECT = PRODUCT, PASS, EFFECT
+ShopUi.PRODUCT, ShopUi.PASS, ShopUi.EFFECT, ShopUi.ITEM = PRODUCT, PASS, EFFECT, Items.BY
 
 function ShopUi.time(s) s = math.ceil(s) return string.format("%d:%02d", s // 60, s % 60) end
 -- the prices Roblox will really ask, once per visit
@@ -33,10 +34,18 @@ function ShopUi.fetch(done)
 	for _, p in Shop.PRODUCTS do ask(p, Enum.InfoType.Product) end
 	for _, p in Shop.PASSES do ask(p, Enum.InfoType.GamePass) end
 	for _, e in FxC.EFFECTS do ask(e, Enum.InfoType.Product) end
+	for _, e in Items.ITEMS do if e.id then ask(e, Enum.InfoType.Product) end end
+	for _, e in Season.SEASONS do ask(e.pass, Enum.InfoType.Product) end
 end
 function ShopUi.cost(item) return (ShopUi.price[item] or item.robux or FxC.RARITY[item.rarity].robux) .. " Robux" end
 
 function ShopUi.owns(v, key) return if key == "royal" then v.pass.vip == true else table.find(v.fx, key) ~= nil end
+-- what is wrong with the save, in plain words
+function ShopUi.trouble(v)
+	return if v.why == "studio" then "TEST MODE: everything works, but nothing is saved. To save in Studio, publish the game and switch on Game Settings, Security, Enable Studio Access to API Services."
+		elseif v.why == "loading" then "Your save is still loading. The shop opens by itself in a moment. What you do until then does not count."
+		else "Your save is open on another server. Leave and join again to go on."
+end
 local function hex(c) return "#" .. c:ToHex() end
 
 -- k: the menu's own building blocks (Ui). page: where it goes. v: what the server says you have
@@ -44,18 +53,20 @@ function ShopUi.draw(k, page, v, wide)
 	local s, mk, text, button, row = k.s, k.mk, k.text, k.button, k.row
 	local top = row(1, 42, 8)
 	text({LayoutOrder = 1, Size = UDim2.new(.5, 0, 1, 0), TextSize = 32 * s, Text = "SHOP", Parent = top})
-	text({Name = "Coins", LayoutOrder = 2, Size = UDim2.new(.48, 0, 1, 0), TextSize = 20 * s, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, Text = "🪙 " .. v.coins, Parent = top})
+	text({Name = "Coins", LayoutOrder = 2, Size = UDim2.new(.48, 0, 1, 0), TextSize = 20 * s, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, Text = "💰 " .. v.coins, Parent = top})
 	local tabs = row(2, 36, 6)
-	for i, q in {{"boosts", "BOOSTS"}, {"forever", "FOREVER"}, {"effects", "EFFECTS"}} do
-		button(tabs, "tab", q[1], q[2], nil, {w = UDim2.new(1 / 3, -6 * s, 1, 0), on = ShopUi.tab == q[1], order = i, size = 14})
+	for i, q in {{"boosts", "BOOSTS"}, {"forever", "FOREVER"}, {"effects", "EFFECTS"}, {"tag", "TAG"}} do
+		button(tabs, "tab", q[1], q[2], nil, {w = UDim2.new(1 / 4, -6 * s, 1, 0), on = ShopUi.tab == q[1], order = i, size = 13})
 	end
-	if not v.safe then k.label(3, "The shop is closed: your save could not be loaded. Rejoin to try again.", 13, RGB(255, 170, 120), 34) end
+	if v.why then k.label(3, ShopUi.trouble(v), 12, RGB(255, 170, 120), 48).Name = "Trouble" end
 	if ShopUi.note ~= "" then k.label(4, ShopUi.note, 14, GREEN, 22) end
 
-	if ShopUi.tab ~= "effects" then
+	if ShopUi.tab == "tag" then k.tag(k, page, v)
+	elseif ShopUi.tab ~= "effects" then
 		local list, n = if ShopUi.tab == "boosts" then Shop.PRODUCTS else Shop.PASSES, if wide then (if ShopUi.tab == "boosts" then 4 else 3) else 2
 		local grid = row(5, 0, 6, UDim2.new(1 / n, -7 * s, 0, 172 * s))
 		for i, p in list do
+			if p.place then continue end             -- sold where it is used
 			local c = mk("Frame", {Name = "Card", LayoutOrder = i, BackgroundColor3 = INK, BackgroundTransparency = .2, BorderSizePixel = 0, Parent = grid}, {mk("UICorner", {CornerRadius = UDim.new(0, 8 * s)})})
 			text({Size = UDim2.new(1, 0, 0, 46 * s), Position = UDim2.fromOffset(0, 4 * s), TextSize = 36 * s, Text = p.icon, TextXAlignment = MID, Parent = c})
 			text({Size = UDim2.new(1, -8 * s, 0, 18 * s), Position = UDim2.fromOffset(4 * s, 50 * s), TextSize = 14 * s, Text = p.name, TextXAlignment = MID, Parent = c})
@@ -90,27 +101,30 @@ function ShopUi.draw(k, page, v, wide)
 		elseif e.rarity == "vip" then
 			local p = PASS.vip
 			button(buy, "robux", "pass:vip", if p.id == 0 then "COMES WITH VIP" else "GET VIP", if p.id == 0 then "coming soon" else ShopUi.cost(p), {w = UDim2.new(.62, -3 * s, 1, 0), order = 1, on = p.id ~= 0, off = p.id == 0 or not v.safe, color = GOLD:Lerp(INK, .45), size = 14})
+		elseif e.rarity == "season" then
+			button(buy, "season", nil, "SEE THE SEASON", "a reward of the season track", {w = UDim2.new(.62, -3 * s, 1, 0), order = 1, color = RGB(255, 77, 154), size = 13})
 		else
 			local short, two = R.coins - v.coins, e.id ~= 0
 			button(buy, "coins", e.key, "BUY WITH COINS", if short > 0 then "you need " .. short .. " more" else R.coins .. " coins",
 				{w = UDim2.new(if two then .36 else .62, -3 * s, 1, 0), order = 1, on = short <= 0, off = short > 0 or not v.safe, color = GOLD:Lerp(INK, .45), size = 13, tone = if short > 0 then hex(RGB(255, 150, 120)) else nil})
 			if two then button(buy, "robux", "fx:" .. e.key, "BUY WITH ROBUX", ShopUi.cost(e), {w = UDim2.new(.36, -3 * s, 1, 0), order = 2, on = true, off = not v.safe, color = RGB(24, 150, 84), size = 13}) end
 		end
-		button(buy, "try", e.key, "TRY IT", "free, " .. FxC.TRY_SECONDS .. " seconds", {w = UDim2.new(if own or e.id == 0 or e.rarity == "vip" then .36 else .26, -3 * s, 1, 0), order = 3, size = 13})
+		button(buy, "try", e.key, "TRY IT", "free, " .. FxC.TRY_SECONDS .. " seconds", {w = UDim2.new(if own or e.id == 0 or e.rarity == "vip" or e.rarity == "season" then .36 else .26, -3 * s, 1, 0), order = 3, size = 13})
 		local grid = row(8, 0, 6, UDim2.new(1 / (if wide then 3 else 2), -7 * s, 0, 46 * s))
 		for i, q in FxC.EFFECTS do
 			local r = FxC.RARITY[q.rarity]
 			local has = ShopUi.owns(v, q.key)
-			local b = button(grid, "pick", q.key, q.name, if v.fxOn == q.key then "equipped" elseif has then "owned" elseif q.rarity == "vip" then "with VIP" else r.coins .. " coins", {order = i, size = 13, color = r.color, tone = hex(r.color)})
+			if q.rarity == "season" and not has and not (v.season and v.season.on) then continue end
+			local b = button(grid, "pick", q.key, q.name, if v.fxOn == q.key then "equipped" elseif has then "owned" elseif q.rarity == "vip" then "with VIP" elseif q.rarity == "season" then "season reward" else r.coins .. " coins", {order = i, size = 13, color = r.color, tone = hex(r.color)})
 			if q.key == e.key then b.BackgroundColor3, b.BackgroundTransparency = r.color:Lerp(INK, .55), .05 end
 		end
 	end
-	button(row(20, 40, 8), "back", nil, "BACK", nil, {w = 130, h = 38, color = RGB(255, 77, 154)})
+	k.foot({{"back", nil, "BACK", {w = 130, color = RGB(255, 77, 154)}}})
 end
 
 -- ------------------------------------------------------------------ beside the course
 local H = {}
-local CHIPS = {{"speed", "⚡"}, {"jump", "🦘"}, {"air", "🪽"}, {"coins", "🪙"}, {"shield", "🛡️"}, {"try", "✨"}}
+local CHIPS = {{"speed", "⚡"}, {"jump", "🦘"}, {"air", "☁️"}, {"coins", "💰"}, {"shield", "🛡️"}, {"try", "✨"}}
 function ShopUi.build(k, root, press)
 	local mk, text = k.mk, k.text
 	H.chips = mk("Frame", {Name = "Boosts", Position = UDim2.fromOffset(16, 78), Size = UDim2.fromOffset(176, 72), BackgroundTransparency = 1, Parent = root},
@@ -130,6 +144,9 @@ function ShopUi.build(k, root, press)
 		H["b_" .. q[1]] = b
 		b.Activated:Connect(function() press("side", q[1]) end)
 	end
+	H.home = mk("TextButton", {Name = "side_lobby", Position = UDim2.fromOffset(74, 156), Size = UDim2.fromOffset(54, 46), BackgroundColor3 = INK, BackgroundTransparency = .35, BorderSizePixel = 0, Selectable = false,
+		RichText = true, Font = Enum.Font.GothamBold, TextSize = 19, TextColor3 = Color3.new(1, 1, 1), Text = '🏠\n<font size="9">LOBBY</font>', Parent = root}, {mk("UICorner", {CornerRadius = UDim.new(0, 10)}), mk("UIStroke", {Color = RGB(255, 77, 154), Thickness = 1.5, Transparency = .4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})})
+	H.home.Activated:Connect(function() press("side", "lobby") end)
 	H.wait = mk("TextButton", {Name = "Hold", Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BackgroundTransparency = .45, BorderSizePixel = 0, AutoButtonColor = false, Font = Enum.Font.GothamBold, TextSize = 20,
 		TextColor3 = Color3.new(1, 1, 1), Text = "", Visible = false, ZIndex = 5, Parent = root})
 	H.wait.Activated:Connect(function() press("unhold") end)

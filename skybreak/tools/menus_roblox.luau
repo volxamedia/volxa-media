@@ -23,7 +23,7 @@ if mode == "menus" then
 		R.signal("Camera:ViewportSize"):Fire()
 		for _, d in {"keys", "touch", "pad"} do
 			R.require(R.game.ReplicatedStorage.Skybreak.Input).use(d)
-			for _, path in {{}, {"levels"}, {"settings"}, {"custom"}, {"controls"}, {"shop"}, {"shop", "tab:forever"}, {"shop", "tab:effects"}} do
+			for _, path in {{}, {"levels"}, {"settings"}, {"custom"}, {"controls"}, {"shop"}, {"shop", "tab:forever"}, {"shop", "tab:effects"}, {"shop", "tab:tag"}, {"season"}, {"season", "pass"}} do
 				G:go("menu")
 				for _, p in path do R.click(buttons()[p]) end
 				local shown = G.screen
@@ -31,7 +31,7 @@ if mode == "menus" then
 				for name in buttons() do names[#names + 1] = name end
 				for _, name in names do                    -- press everything on the page
 					local b = buttons()[name]
-					if b and b.Active and name ~= "continue" and not name:find("^level:") then
+					if b and b.Active and name ~= "continue" and name ~= "quick" and not name:find("^level:") then
 						R.click(b)
 						seen += 1
 						frames(1)
@@ -219,11 +219,15 @@ elseif mode == "save" then
 	local before = serde.encode("json", serde.decode("json", R.db[KEY])[1].Data)
 	R.dbFail = true
 	R.signal("Players.PlayerAdded"):Fire(R.player)
-	check(serde.decode("json", remotes.Load:InvokeServer()).safe == false, "player is told")
-	R.dbFail = false
+	local v = serde.decode("json", remotes.Load:InvokeServer())
+	check(v.safe == false and v.shop.why == "loading", "player is told that the save is still loading", v.shop.why)
 	W.clock += 100
 	finish(1, 70, false, 0, nil)
 	check(serde.decode("json", R.db[KEY])[1].Data.unlocked == 2 and #before == #serde.encode("json", serde.decode("json", R.db[KEY])[1].Data), "a failed load never overwrites the save")
+	R.dbFail = false R.turn()
+	local late
+	for i = #R.heard, 1, -1 do if R.heard[i][3] == "reload" then late = serde.decode("json", R.heard[i][5]) break end end
+	check(late and late.unlocked == 2 and G.safe and G.save.unlocked == 2 and G.save.settings.mouse == 2 and G.shop.why == nil, "it loads by itself as soon as it can, in the same visit")
 	R.signal("Players.PlayerRemoving"):Fire(R.player)
 	R.signal("Players.PlayerAdded"):Fire(R.player)
 	local q = serde.decode("json", remotes.Load:InvokeServer())

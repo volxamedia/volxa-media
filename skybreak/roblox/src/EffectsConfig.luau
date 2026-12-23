@@ -7,6 +7,7 @@ return {
 		rare = {name = "RARE", coins = 1000, robux = 39, color = Color3.fromRGB(77, 160, 255)},
 		epic = {name = "EPIC", coins = 3500, robux = 79, color = Color3.fromRGB(190, 96, 255)},
 		legendary = {name = "LEGENDARY", coins = 10000, robux = 149, color = Color3.fromRGB(255, 176, 32)},
+		season = {name = "SEASON 1", coins = 0, robux = 0, color = Color3.fromRGB(255, 90, 200)},
 		vip = {name = "VIP", coins = 0, robux = 0, color = Color3.fromRGB(255, 215, 80)},
 	},
 	EFFECTS = {
@@ -27,6 +28,11 @@ return {
 		{key = "phoenix", rarity = "legendary", id = 0, name = "Phoenix Wings", desc = "Burning wings that beat as you run. Rises at the finish."},
 		{key = "tear", rarity = "legendary", id = 0, name = "Reality Tear", desc = "Rips open the world where you ran. Shatters it at the finish."},
 		{key = "royal", rarity = "vip", id = 0, name = "Royal Gold", desc = "Two gold ribbons and spinning coins. Comes with VIP."},
+		-- only from the season track
+		{key = "tumble", rarity = "season", id = 0, name = "Neon Tumbleweed", desc = "Glowing tumbleweeds bounce along behind you."},
+		{key = "sunset", rarity = "season", id = 0, name = "Sunset Stripes", desc = "Five flat bands of desert evening light."},
+		{key = "rails", rarity = "season", id = 0, name = "Laser Rails", desc = "A railway of light, laid as you run."},
+		{key = "dawn", rarity = "season", id = 0, name = "Outlaw's Dawn", desc = "A rising sun and golden dust. Season 1 only."},
 	},
 	-- coins for finishing a level: (BASE + PER_LEVEL x level) x rank, then the bonuses below
 	BASE = 20, PER_LEVEL = 2,

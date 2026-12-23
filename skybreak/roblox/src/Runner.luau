@@ -154,6 +154,15 @@ function Runner:body()
 	return o
 end
 
+-- the middle of the head and of the upper body in studs, upright, looking along -Z: hats and coats hang on these
+local BACK = CFrame.fromMatrix(Vector3.zero, V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)):Inverse()
+function Runner:frames()
+	local a = self.avatar
+	if a then return a.cfs[3], a.cfs[2] end
+	local function f(b, up) return Build.cf(self.at * self.w[id[b]] * CF(BONES[id[b]][2] + V(0, 0, up))) * BACK end
+	return f("head", .17), f("chest", .12)
+end
+function Runner:base() return Build.cf(self.at) * BACK end      -- the feet, upright, looking along -Z
 function Runner:part(bone)
 	if self.avatar then return self.avatar.chest end
 	for i, q in SPEC do if q[1] == id[bone] then return self.parts[i] end end

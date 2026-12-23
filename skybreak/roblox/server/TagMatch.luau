@@ -7,8 +7,8 @@ local M = {}
 M.__index = M
 
 -- ids: user ids. rng(n): 1..n. sight(map key, players): {free(a, b, t) -> bool, start, spawns, inside(p) -> bool}
-function M.new(id, ids, now, rng, sight)
-	local m = setmetatable({id = id, order = {}, p = {}, size = #ids, rng = rng, sight = sight, state = "vote", ends = now + T.VOTE, round = 0, rounds = {}, votes = {}, again = {}, options = {}, dirty = true, began = now}, M)
+function M.new(id, ids, now, rng, sight, bot)      -- bot: the id among them that is not a person
+	local m = setmetatable({id = id, order = {}, p = {}, size = #ids, rng = rng, sight = sight, state = "vote", ends = now + T.VOTE, round = 0, rounds = {}, votes = {}, again = {}, options = {}, dirty = true, began = now, robot = bot}, M)
 	local bag = table.clone(ids)
 	while #bag > 0 do table.insert(m.order, table.remove(bag, rng(#bag))) end
 	m.turns = table.clone(m.order)
@@ -19,6 +19,7 @@ function M.new(id, ids, now, rng, sight)
 	return m
 end
 function M:here() local o = {} for _, id in self.order do if self.p[id] and not self.p[id].gone then o[#o + 1] = id end end return o end
+function M:people() local o = {} for _, id in self:here() do if id ~= self.robot then o[#o + 1] = id end end return o end
 function M:runners() local o = {} for _, id in self:here() do if id ~= self.tagger and not self.p[id].out then o[#o + 1] = id end end return o end
 local function set(m, s, ends) m.state, m.ends, m.dirty = s, ends, true end
 
@@ -27,11 +28,18 @@ function M:vote(id, k)
 	self.votes[id], self.dirty = k, true
 	return true
 end
+function M:choice(id, map)                       -- Pick the Map: the first one counts, once a match
+	if self.state ~= "vote" or not self.p[id] or self.p[id].gone or self.pick and not self.p[self.pick.id].gone or not T.MAPS[map] then return false end
+	self.pick, self.dirty = {id = id, map = map}, true
+	return true
+end
 function M:choose(now)
 	local n, most, best = {0, 0, 0}, 0, {}
 	for id, k in self.votes do if not self.p[id].gone then n[k] += 1 end end
 	for k = 1, 3 do if n[k] > most then most, best = n[k], {k} elseif n[k] == most then best[#best + 1] = k end end
 	self.map = self.options[best[self.rng(#best)]]
+	local pick = self.pick                         -- someone paid to choose
+	if pick and not self.p[pick.id].gone then self.map, self.picked = pick.map, pick.id end
 	self.arena = self.sight(T.MAPS[self.map].key, self.size)
 	set(self, "load", now + T.LOAD)
 	self.t0 = now
@@ -221,7 +229,7 @@ function M:step(now)
 	local s = self.state
 	if s == "vote" then
 		local n, v = 0, 0
-		for _, id in self:here() do n += 1 if self.votes[id] then v += 1 end end
+		for _, id in self:people() do n += 1 if self.votes[id] then v += 1 end end
 		if now >= self.ends or v == n then self:choose(now) end
 	elseif s == "load" or s == "break" then if now >= self.ends then self:next(now) end
 	elseif s == "head" then if now >= self.play then set(self, "play", self.play + T.SECONDS[self.size]) end
@@ -239,12 +247,12 @@ function M:step(now)
 	elseif s == "finale" then if now >= self.ends then self:finish(now) end
 	elseif s == "results" then
 		local n, v = 0, 0
-		for _, id in self:here() do n += 1 if self.again[id] then v += 1 end end
-		if now >= self.ends or n >= 2 and v == n then set(self, "done", now) end
+		for _, id in self:people() do n += 1 if self.again[id] then v += 1 end end
+		if now >= self.ends or (n >= 2 or self.robot and n == 1) and v == n then set(self, "done", now) end
 	end
 end
 -- who goes straight into another match
-function M:rematchers() local o = {} for _, id in self:here() do if self.again[id] then o[#o + 1] = id end end return if #o >= 2 then o else {} end
+function M:rematchers() local o = {} for _, id in self:here() do if self.again[id] then o[#o + 1] = id end end return if #o >= (if self.robot then 1 else 2) then o else {} end
 function M:view()                                -- what the players see
 	local list, tot = {}, self:totals()
 	for i, id in self.order do
@@ -252,7 +260,7 @@ function M:view()                                -- what the players see
 		list[i] = {id = id, gone = p.gone or false, out = p.out, tags = if q then q.tags else 0, alive = if q then q.alive else 0, survived = p.survived, escapes = p.escapes, vote = self.votes[id], again = self.again[id] or false,
 			spawn = p.spawn}
 	end
-	return {id = self.id, state = self.state, ends = self.ends, play = self.play, t0 = self.t0, size = self.size, round = self.round, rounds = self.size, map = self.map, options = self.options, tagger = self.tagger,
+	return {id = self.id, state = self.state, ends = self.ends, play = self.play, t0 = self.t0, size = self.size, round = self.round, rounds = self.size, map = self.map, options = self.options, pick = self.pick, bot = self.robot, level = self.level, tagger = self.tagger,
 		players = list, result = self.result, final = self.final, last = self.last}
 end
 return M

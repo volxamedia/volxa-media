@@ -10,6 +10,7 @@ local Build, Runner, Input, Ui, Audio = require(Shared.Build), require(Shared.Ru
 local Shop, FxConfig, ShopUi = require(Shared.ShopConfig), require(Shared.EffectsConfig), require(Shared.ShopUi)
 local Effects, Others = require(Shared.Effects), require(Shared.Others)
 local Feel, TagUi = require(Shared.Feel), require(Shared.TagUi)
+local Flair, Extras = require(Shared.Flair), require(Shared.Extras)
 local Remotes = RS:WaitForChild("Remotes")
 local player = Players.LocalPlayer
 local V, CF, TAU = Vector3.new, CFrame.new, math.pi * 2
@@ -113,6 +114,7 @@ function G:color()
 end
 
 -- ------------------------------------------------------------------ shop: boosts, shields, checkpoints and trail effects
+local PAGES = {shop = true, char = true, season = true, pass = true, askreset = true, vote = true}      -- screens that show what the server knows
 local function call(act, key) return Remotes.Shop:InvokeServer(act, key or "") end
 function G:take(v)                                -- the server's word on what the player has
 	if v then self.shop = v end
@@ -193,10 +195,13 @@ function G:ask(act, key, done)                   -- everything that costs no Rob
 		else
 			self:tell(if ok and a.why then a.why else "Try again in a moment", true)
 		end
-		if self.screen == "shop" or self.screen == "char" then self:draw(true) end
+		if PAGES[self.screen] then self:draw(true) end
 	end)
 end
 function G:tell(t, bad)
+	if self.screen == "season" or self.screen == "pass" then ShopUi.note = t return self:draw(true) end
+	if self.screen == "askreset" then Extras.note = t return self:draw(true) end
+	if self.screen == "vote" or self.screen == "podium" then return self:draw(true) end
 	if self.screen == "play" then self:say(t:upper(), if bad then Color3.fromRGB(255, 170, 120) else Color3.fromRGB(77, 255, 154), 2)
 	elseif self.screen == "shop" then ShopUi.note = t self:draw(true) elseif self.screen == "char" then TagUi.note = t self:draw(true) end
 end
@@ -265,7 +270,8 @@ function G:useSkip() self:ask("skip") end        -- a free skip saved from earli
 
 -- what follows the runner right now: a try-on, else the equipped effect
 function G:effect()
-	local key = if self.try then self.try.key elseif self.screen == "shop" and ShopUi.tab == "effects" then ShopUi.pick else self.shop.fxOn
+	local kind, what = Extras.show(self.screen)
+	local key = if self.try then self.try.key elseif kind then (if kind == "fx" then what else "") else self.shop.fxOn
 	if key ~= self.fxKey then
 		if self.fx then self.fx:destroy() end
 		self.fxKey, self.fx = key, nil
@@ -285,6 +291,7 @@ end
 function G:load(n)
 	if self.mode ~= "level" then                 -- out of the lobby
 		Others.clear()
+		Others.lobby, self.emoting = nil, nil
 		Others.role, Input.act, self.match, self.podium = nil, nil, nil, nil
 		self:stage(nil)
 		self.mode = "level"
@@ -313,6 +320,7 @@ function G:begin()
 	self.p = S.Player.new(self.w)
 	self.pops, self.rec, self.result, self.toastT, self.acc, self.style1, self.ghost = {}, {}, nil, 0, 0, nil, nil
 	self.p.guard, self.spot, self.assist, self.fails, self.playing = shielded, nil, false, 0, nil
+	self.tricks = 0
 	self:plant(nil)
 	self:power()
 	if self.fx then self.fx.fin = nil end
@@ -342,7 +350,7 @@ function G:look0()
 	trail:Clear()
 end
 function G:play(n)
-	if self.mode == "tag" and self.match then return end
+	if self.match then return end                 -- never out of a match, from its first vote to the podium
 	if self.mode ~= "level" or self.lv.n ~= n then self:load(n) else self:begin() end
 	self.save.last = n
 	Remotes.Run:FireServer("start", n)
@@ -362,7 +370,7 @@ function G:draw(stay)
 end
 function G:go(s)
 	self.screen, self.hold = s, nil
-	if s ~= "shop" then ShopUi.note = "" end
+	if s ~= "shop" and s ~= "season" and s ~= "pass" then ShopUi.note = "" end
 	if s == "menu" and self.mode == "level" then return self:home("menu") end      -- the menu belongs to the lobby
 	if self.playing ~= nil then self:sync() end
 	Input.playing = s == "play"
@@ -389,7 +397,7 @@ Input.menuKey = function(k)
 		return
 	end
 	if k == Enum.KeyCode.ButtonB or k == Enum.KeyCode.P or k == Enum.KeyCode.Backspace or k == Enum.KeyCode.ButtonSelect then
-		if G.screen == "pause" or G.screen == "menu" or G.screen == "tagpause" then G:go("play") elseif G.screen ~= "results" and G.screen ~= "vote" and G.screen ~= "podium" then Ui.press("back") end
+		if G.screen == "pause" or G.screen == "menu" or G.screen == "tagpause" then G:go("play") elseif G.screen == "bot" or G.screen == "askreset" or G.screen ~= "results" and G.screen ~= "vote" and G.screen ~= "podium" then Ui.press("back") end
 	elseif k == Enum.KeyCode.Return and Input.device == "keys" then
 		if G.screen == "menu" then Ui.press("continue") elseif G.screen == "pause" then G:go("play") elseif G.screen == "results" then Ui.press(if G.lv.n < 100 then "next" else "menu") end
 	end
@@ -399,15 +407,26 @@ Ui.press = function(k, v)
 	local s = G.save
 	if k == "unhold" then G:pause(false) return end
 	if k ~= "confirm" and k ~= "resetchar" then Audio.play("ok") end
-	if k == "continue" then G:play(s.last)
+	if k == "continue" then G:play(math.min(100, s.unlocked))
+	elseif k == "season" then
+		if G.match then return end
+		if G.screen ~= "season" and G.screen ~= "pass" then G.back = if G.screen == "shop" then G.back else G.screen end
+		G:go("season")
+	elseif k == "pass" then Extras.reward = "p50" G:go("pass")
+	elseif k == "reward" then Extras.reward = v ShopUi.note = "" G:draw(true)
+	elseif k == "claim" then G:ask("claim", v, function() Audio.play("gem") ShopUi.note = "Added to your locker: SHOP, then TAG" end)
+	elseif k == "wear" then G:ask("wear", v)
+	elseif k == "tagkind" then Extras.choose(v) ShopUi.note = "" G:draw(true)
+	elseif k == "tagpick" then Extras.pick = v ShopUi.note = "" G:draw(true)
 	elseif k == "side" then                        -- the small buttons beside the course
 		if G.screen ~= "play" or G.hold then return end
 		if v == "skip" then if G.lv.n >= 100 then return elseif G.shop.skips > 0 then G:useSkip() elseif ShopUi.PRODUCT.skip.id ~= 0 then G:buy("product:skip") end
 		elseif v == "boost" then if ShopUi.PRODUCT.speed.id ~= 0 and not G.shop.pass.speed then G:buy("product:speed") end
 		elseif v == "flag" then G:place()
+		elseif v == "lobby" then G:home()
 		elseif v == "shop" then G.back = "pause" ShopUi.tab = "boosts" G:go("shop") end
 	elseif k == "robux" then G:buy(v)
-	elseif k == "coins" then G:ask("coins", v, function() Audio.play("gem") ShopUi.note = ShopUi.EFFECT[v].name .. " is yours, and equipped" end)
+	elseif k == "coins" then G:ask("coins", v, function() Audio.play("gem") ShopUi.note = Extras.name(v) .. " is yours, and equipped" G:draw(true) end)
 	elseif k == "equip" then G:ask("equip", v)
 	elseif k == "speed" then G:ask("speed")
 	elseif k == "use" then
@@ -420,12 +439,13 @@ Ui.press = function(k, v)
 		G.try = {key = v, left = FxConfig.TRY_SECONDS}
 		if G.back == "pause" or G.mode == "lobby" then G:go("play") else G:play(s.last) end
 	elseif k == "levels" or k == "settings" or k == "custom" or k == "controls" or k == "shop" then
-		if G.screen == "menu" or G.screen == "pause" or G.screen == "results" or G.screen == "tagpause" then G.back = G.screen end
-		if k == "levels" then G.page = if G.mode == "level" then G.lv.world + 1 else (s.last - 1) // 10 + 1 end
+		if G.match and (k == "levels" or k == "shop") then return end
+		if G.screen == "menu" or G.screen == "pause" or G.screen == "results" or G.screen == "tagpause" or G.screen == "play" then G.back = G.screen end
+		if k == "levels" then G.page = if G.mode == "level" then G.lv.world + 1 else (math.min(100, s.unlocked) - 1) // 10 + 1 end
 		G:go(k)
 	elseif k == "back" then
 		if G.screen == "settings" then Remotes.Set:FireServer("settings", set) end
-		G:go(G.back)
+		G:go(if G.screen == "pass" then "season" elseif G.screen == "askreset" then "char" else G.back)
 	elseif k == "resume" then G:go("play")
 	elseif k == "checkpoint" then G:go("play") G:restart()
 	elseif k == "retry" then G:play(G.lv.n)
@@ -433,7 +453,7 @@ Ui.press = function(k, v)
 	elseif k == "menu" then G:home()
 	elseif k == "world" then G.page = v G:draw(true)
 	elseif k == "level" then G:play(v)
-	elseif k == "quick" or k == "char" or k == "vote" or k == "rematch" or k == "leavematch" or k == "follow" or k == "use" or k == "lobbyshop" or k == "plus" or k == "undo" or k == "confirm" or k == "resetchar" then G:press(k, v)
+	elseif k == "quick" or k == "char" or k == "vote" or k == "rematch" or k == "leavematch" or k == "follow" or k == "use" or k == "lobbyshop" or k == "plus" or k == "undo" or k == "confirm" or k == "resetchar" or k == "askreset" or k == "bot" or k == "botgo" or k == "botwait" or k == "switch" or k == "picking" or k == "pickmap" or k == "emote" then G:press(k, v)
 	elseif k == "jacket" or k == "trail" then
 		s[k] = v
 		Remotes.Set:FireServer(k, v)
@@ -508,6 +528,7 @@ function G:event(name, val, x, y, z)
 	elseif name == "slow" then self.flash, self.flashC = .3, RGB(120, 185, 255)
 	elseif name == "crack" then burst(q, 10, RGB(200, 175, 145), 2, 1, .1, .5)
 	elseif name == "clean" then
+		self.tricks = (self.tricks or 0) + 1
 		local h = p.hist
 		local l, rep = h[#h], false
 		for i = math.max(1, #h - 5), #h - 1 do if h[i] == l then rep = true end end
@@ -605,7 +626,7 @@ function G:finish()
 	s.last = math.min(100, n + 1)
 	local m = Ui.medal(self.lv.times, t)
 	self.result = {assist = self.assist, show = if self.fx and self.fx.fin then 3 else nil, time = t, old = old, isNew = isNew, medal = if self.assist then 5 else m, deaths = p.deaths, combo = p.best_combo, score = p.score, gem = table.find(s.gems, n) ~= nil, unlock = msg}
-	Remotes.Finish:FireServer(n, p.time, p.gem, p.score, packed, p.best_combo, p.deaths)
+	Remotes.Finish:FireServer(n, p.time, p.gem, p.score, packed, p.best_combo, p.deaths, self.tricks or 0)
 	self.playing = nil
 	if p.sk.finisher then self.style1 = {turn = 4, secs = .8, pose = "cork", u = 0, name = "vault"} end      -- the signature finisher
 	if m < 5 and not self.assist then Audio.play("medal", .8) end
@@ -618,11 +639,35 @@ local HEAR = {}
 function HEAR.xp(q) G.xp, G.xpShown = q, 0 if G.screen == "podium" then G:draw(true) end end      -- what the match paid
 function HEAR.closed() if G.hold then G:pause(false) end end
 function HEAR.view() end
+function HEAR.gift(n)                            -- the season is over: what was earned is handed out
+	Audio.play("gem")
+	G:say(n .. (if n == 1 then " SEASON REWARD" else " SEASON REWARDS") .. " ADDED TO YOUR LOCKER", Color3.fromRGB(255, 217, 63), 5)
+end
+function HEAR.reload(text)                       -- the real save has arrived, after a start on a temporary one
+	local d = HttpService:JSONDecode(text)
+	local keep = d.settings
+	for k, v in keep do set[k] = v end
+	d.settings = set
+	table.clear(G.save)
+	for k, v in d do G.save[k] = v end
+	G.safe, G.ghosts, G.stale = true, nil, nil
+	Audio.sfx, Audio.mus, Input.big, Others.level = set.sfx, set.music, set.big, set.others
+	dress()
+	G:say("YOUR SAVE HAS LOADED", Color3.fromRGB(77, 255, 154), 4)
+	if G.screen ~= "play" then G:draw(true) end
+end
 function HEAR.got(q)                             -- paid for: works from this moment
 	local key = q.reward
 	local fx, pass = key:match("^fx:(.+)$"), key:match("^pass:(.+)$")
-	local item = if fx then ShopUi.EFFECT[fx] elseif pass then ShopUi.PASS[pass] else ShopUi.PRODUCT[key]
+	local item = if fx then ShopUi.EFFECT[fx] elseif pass then ShopUi.PASS[pass] elseif key:find(":") then {name = Extras.name(key)} else ShopUi.PRODUCT[key]
 	Audio.play("gem")
+	if key == "reset" then
+		TagUi.plan = {0, 0, 0, 0, 0}
+		if q.as == "reset" then if G.screen == "askreset" or G.screen == "char" then G:go("char") end G:tell("All your points are back") else G:tell("Saved as a free reset: use it on the character screen") if G.screen == "askreset" then G:draw(true) end end
+		return
+	end
+	if key == "map" then if G.screen == "vote" then Extras.picking = true G:draw(true) else G:tell("Saved: pick a map at your next map vote") end return end
+	if key:find("^season:") and q.as == "season" then G:tell("The pass is yours! Every pass reward up to your tier is ready to claim") return end
 	if key == "skip" then return end             -- its own news follows if a level is running
 	G:tell(if GOT[q.as] then item.name .. ": " .. GOT[q.as] else item.name .. " is yours. Thank you!")
 	if key == "flag" and G.screen == "play" and G:footing() then G:place() end
@@ -646,7 +691,7 @@ end
 Remotes.State.OnClientEvent:Connect(function(what, v, info)
 	G:take(v)
 	HEAR[what](info)
-	if G.screen == "shop" then G:draw(true) end
+	if PAGES[G.screen] and G.screen ~= "vote" then G:draw(true) end
 end)
 Remotes.Move.OnClientEvent:Connect(function(list)
 	if G.screen == "podium" or G.match and G.match.state == "finale" then return end
@@ -777,14 +822,17 @@ function G:present(dt, a)
 		self.yaw = (if self.mode == "lobby" then self.face else self.lv.cps[1].yaw) + 2.75 + .5 * sin(self.t * .22)
 		self.pitch = -.12
 	end
-	if self.screen == "shop" and ShopUi.tab == "effects" then return self:preview(dt) end
-	if self.stand then self.stand.Parent = nil end
+	local kind, what = Extras.show(self.screen)
+	if kind then return self:preview(dt, kind, what) end
+	if self.stand then self.stand.Parent = nil self.plate.Parent = nil end
 	self:runner(dt, pos)
 	self:camera(dt, pos, show)
 	self.view:update(w, p, pos, self.eye, self.t, dt)
 	self:drawGhost(dt)
 	self:effects(pos)
 	Others.update(dt, stage, self.eye, Input.device == "touch")
+	self:flair(dt, p.dead <= 0)
+	Flair.update(dt)
 	local fx = self:effect()
 	if fx then fx:update(dt, self:where(pos)) end
 	Build.flush()
@@ -821,9 +869,10 @@ function G:where(pos)
 end
 -- the shop's live preview: a real run with the real effect on a loop of track high above the level, filmed from the side
 local ROUND = 34
-function G:preview(dt)
+local STILL = {dance = true, emote = true, card = true, title = true, sound = true, coins = true, effect = true, entrance = true}
+function G:preview(dt, kind, what)
 	if not self.stand then
-		self.stand = Instance.new("Folder")
+		self.stand, self.plate = Instance.new("Folder"), Instance.new("Part")
 		self.stand.Name = "Preview"
 		for i = 1, 40 do
 			local a = i / 40 * TAU
@@ -832,16 +881,34 @@ function G:preview(dt)
 			p.CFrame = CF(Build.pos(V(cos(a) * ROUND, sin(a) * ROUND, 400)) - V(0, .3, 0)) * CFrame.Angles(0, a + math.pi / 2, 0)
 			p.Parent = self.stand
 		end
+		-- a name, card or title floats over the runner
+		local h = self.plate
+		h.Size, h.Transparency, h.Anchored, h.CanCollide, h.CanQuery, h.CanTouch = V(.2, .2, .2), 1, true, false, false, false
+		local g, f, t = Instance.new("BillboardGui"), Instance.new("Frame"), Instance.new("TextLabel")
+		g.Size, g.LightInfluence, g.AlwaysOnTop, f.Size, f.BorderSizePixel, f.Name = UDim2.fromOffset(220, 48), 0, true, UDim2.fromScale(1, 1), 0, "Card"
+		t.Size, t.BackgroundTransparency, t.Font, t.TextSize, t.TextColor3, t.RichText, t.TextStrokeTransparency = UDim2.fromScale(1, 1), 1, Enum.Font.GothamBold, 17, Color3.new(1, 1, 1), true, .4
+		t.Parent, f.Parent, g.Parent = f, g, h
+		self.plateF, self.plateT = f, t
 	end
-	self.stand.Parent = stage
+	self.stand.Parent, self.plate.Parent = stage, stage
 	local q = self.show or {t = 0, a = 0, h = 0, v = 0, turn = 0}
 	self.show = q
+	local still, id = STILL[kind] == true, kind .. what
+	if q.id ~= id then                              -- something else was picked: from the start
+		q.id, q.t, q.again = id, 0, .5
+		for _, c in self.plateF:GetChildren() do if c ~= self.plateT then c:Destroy() end end
+		self.plateF.BackgroundTransparency = 1
+		if kind == "card" then Flair.card(self.plateF, what) end
+		self.plateT.Text = if kind == "title" then player.DisplayName .. '\n<font size="13" color="#ffcf40">' .. ShopUi.ITEM[what].name .. "</font>" else player.DisplayName
+	end
+	self.plate.Parent = if kind == "card" or kind == "title" then stage else nil
+	local pace = if still then 0 else 13
 	q.t += dt
-	q.a += 13 * dt / ROUND
+	q.a += pace * dt / ROUND
 	-- a jump, a double jump and a dash every few seconds, with FLOW STATE in the second half
 	local beat, was = q.t % 4, (q.t - dt) % 4
-	local function now(t) return beat >= t and (was < t or was > beat) end
-	local flow = q.t % 8 > 4
+	local function now(t) return not still and beat >= t and (was < t or was > beat) end
+	local flow = q.t % 8 > 4 and not still
 	if now(1) then q.v = 9 end
 	local name = if now(1.5) then "djump" elseif now(3) then "dash" elseif flow and now(.02) then "flow" else nil
 	if name == "djump" then q.v = 9 end
@@ -850,28 +917,46 @@ function G:preview(dt)
 	q.h = math.max(0, q.h + q.v * dt)
 	if q.h == 0 then q.v = 0 end
 	local air = q.h > .02
+	local ride = kind == "ride"
 	local feet = V(cos(q.a) * ROUND, sin(q.a) * ROUND, 400 + q.h)
 	local dir = V(-sin(q.a), cos(q.a), 0)
-	self.phase += 13 * dt / 4
-	local pose = if air then Poses.POSES[if q.v > -1.5 then "jump" else "fall"] else Moves.run(self.phase, 1.15, flow)
-	nova:pose(pose, Poses.scarf_pose(self.t, 1), math.max(dt, 1e-4), if air then 12 else 30)
+	local out = V(cos(q.a), sin(q.a), 0)
+	self.phase += pace * dt / 4
+	local pose = if kind == "dance" or kind == "emote" then Flair.POSE[what](q.t) elseif still then Poses.idle_pose(self.t) elseif air then Poses.POSES[if q.v > -1.5 then "jump" else "fall"] elseif ride then Poses.POSES.grind elseif kind == "lunge" and beat > 2.4 and beat < 3.4 then Poses.POSES.dash else Moves.run(self.phase, 1.15, flow)
+	nova:pose(pose, Poses.scarf_pose(self.t, if still then .1 else 1), math.max(dt, 1e-4), if air then 12 else 30)
 	nova:paint(col(Poses.JACKETS[self.save.jacket][2]), self:color())
-	nova:place(CF(feet) * ax(0, 0, 1, q.a), 1)
+	nova:place(CF(if ride then feet + V(0, 0, Flair.RIDE_UP) else feet) * ax(0, 0, 1, if still then q.a - math.pi / 2 else q.a), 1, false, if kind == "dance" then "touch" else nil)      -- standing: faces the camera
 	nova:fade(0)
 	rope.Transparency, shadow.Transparency, trail.Enabled = 1, 1, false
 	if self.ghostOn then ghostly:hide() self.ghostOn = false end
+	-- the picked cosmetic on top of what is already worn
+	self.tryOn = self.tryOn or {}
+	table.clear(self.tryOn)
+	self.tryOn.outfit = self.shop.on.outfit
+	if kind ~= "fx" and kind ~= "coins" then self.tryOn[kind] = what end
+	self.extra = self.extra or Flair.new(stage, if Input.device == "touch" then .5 else 1)
+	self.extra:follow(dt, nova, {wear = self.tryOn, role = if kind == "tagaura" then "tagger" elseif kind == "runaura" then "runner" else nil, lunge = kind == "lunge" and beat > 2.4 and beat < 3.4, lobby = kind == "pet" or ride, v = pace * Build.K, flow = flow, on = true, ride = ride})
+	self.extra:fade(0)
+	if kind == "effect" or kind == "entrance" or kind == "sound" then      -- played again every few seconds; a sound only twice
+		q.again -= dt
+		if q.again <= 0 then
+			q.again = 2.6
+			if kind == "effect" then Flair.FX[what](Build.pos(feet + V(0, 0, .95))) elseif kind == "entrance" then Flair.enter(what, Build.pos(feet)) elseif q.t < 4 then Flair.sound(what) end
+		end
+	end
+	self.plate.CFrame = CF(Build.pos(feet + V(0, 0, 2.5)))
+	Flair.update(dt)
 	-- from the side and a little behind, shifted so the runner stands in the free part of the screen
 	local view = cam.ViewportSize
 	local wide = view.X > view.Y * 1.1
-	local out = V(cos(q.a), sin(q.a), 0)
-	local mid = feet * V(1, 1, 0) + V(0, 0, 401 + q.h * .5) - dir * 1.3
-	local eye = mid + out * (if wide then 8 else 8.6) - dir * 2.6 + V(0, 0, 1.5)
+	local mid = feet * V(1, 1, 0) + V(0, 0, 401 + q.h * .5) - dir * (if still then 0 elseif kind == "pet" then .8 else 1.3)
+	local eye = mid + out * (if still then 6.4 elseif wide then 8 else 8.6) - dir * (if still then 1 else 2.6) + V(0, 0, if still then .7 else 1.5)
 	local at = CFrame.lookAt(Build.pos(eye), Build.pos(mid))
 	cam.CameraType, cam.FieldOfView = Enum.CameraType.Scriptable, 50
 	local h = 2 * (mid - eye).Magnitude * Build.K * math.tan(math.rad(25))
 	cam.CFrame = at * (if wide then CF(-.27 * h * view.X / math.max(1, view.Y), 0, 0) else CF(0, -.3 * h, 0))
 	cam.Focus = CF(Build.pos(feet))
-	self.fov = 70
+	self.eye, self.fov = eye, 70
 	local fx = self:effect()
 	if fx then
 		local s = {pos = Build.pos(feet + V(0, 0, .95)), dir = Build.dir(dir), up = V(0, 1, 0), v = 13 * Build.K, k = .75, flow = flow, state = if air then "air" else "ground", on = true, reach = 17, body = function() return nova:body() end}
@@ -881,6 +966,17 @@ function G:preview(dt)
 	end
 	Build.flush()
 	Ui.screen(self, 0, Color3.new(1, 1, 1), dt)
+end
+function G:flair(dt, on)                         -- the player's own outfit, auras, pet and board
+	if not self.extra then
+		if not next(self.shop.on) then return end
+		self.extra = Flair.new(stage, if Input.device == "touch" then .5 else 1)
+	end
+	local p = self.p
+	local role = if self.mode == "tag" and self.match and self.match.state ~= "results" then (if self:tagger() then "tagger" else "runner") else nil
+	local w = self.shop.on
+	self.extra:follow(dt, nova, {wear = w, role = role, lunge = self.lunge ~= nil and self.now() - self.lunge < .4, lobby = self.mode == "lobby", v = p:speed() * Build.K, flow = p.flow_t > 0, on = on, ride = self.riding})
+	self.extra:fade(nova.a or 0)
 end
 function G:runner(dt, pos)
 	local p = self.p
@@ -930,6 +1026,14 @@ function G:runner(dt, pos)
 		rate = if st == "dash" or st == "climb" or st == "slam" then 24 else 11
 	end
 	if self.screen ~= "play" and not res and st == "air" then pose = Poses.idle_pose(self.t) end
+	-- the lobby: an emote while standing still, and the hoverboard underfoot
+	local emote = self.emoting
+	if emote then
+		emote.left -= dt
+		if emote.left <= 0 or sp > .9 or st ~= "ground" then self.emoting = nil else pose, rate = Flair.POSE[emote.key](self.t), 14 end
+	end
+	self.riding = self.mode == "lobby" and self.shop.on.ride ~= nil and st == "ground" and not p.sliding
+	if self.riding and sp > .9 then pose = P.grind end
 	if self.wasSlide and not p.sliding and st == "ground" and p.dead <= 0 then self:restyle("slideout") end
 	self.wasSlide = p.sliding and st == "ground"
 	local o = self.style1
@@ -980,7 +1084,7 @@ function G:runner(dt, pos)
 	local q = ex * roll * ax(0, 0, 1, self.face - math.pi / 2)
 	local hang = if st == "bars" then S.HANG else 0
 	nova:paint(col(Poses.JACKETS[self.save.jacket][2]), self:color())
-	if p.dead > 0 then nova:hide() else nova:place(q + pos + V(0, 0, hang) - q:VectorToWorldSpace(V(0, 0, 1)) * (p.H + hang), self.squash, st == "bars", if st ~= "ground" then nil elseif p.sliding or self.style1 and self.style1.roll then "touch" else "above") end
+	if p.dead > 0 then nova:hide() else nova:place(q + pos + V(0, 0, hang + (if self.riding then Flair.RIDE_UP else 0)) - q:VectorToWorldSpace(V(0, 0, 1)) * (p.H + hang), self.squash, st == "bars", if st ~= "ground" then nil elseif p.sliding or self.style1 and self.style1.roll then "touch" else "above") end
 	if st == "swing" and p.anchor and p.dead <= 0 then
 		local A = self.lv.anchors[p.anchor + 1]
 		local a, b = nova:hand(), Build.pos(V(A[1], A[2], A[3]))
@@ -1136,8 +1240,8 @@ Others.level = set.others
 require(Shared.Mode).install(G, {stage = stage, nova = nova, remotes = Remotes, burst = burst, tone = tone, quiet = function() rope.Transparency, shadow.Transparency, trail.Enabled = 1, 1, false end})
 Ui.device()
 G:home()                                         -- straight into the lobby
-if not G.safe then G:say("PROGRESS IS NOT BEING SAVED", Color3.fromRGB(255, 170, 120), 6) end
-ShopUi.fetch(function() if G.screen == "shop" then G:draw(true) end end)
+if G.shop.why then G:say(if G.shop.why == "loading" then "YOUR SAVE IS STILL LOADING" elseif G.shop.why == "studio" then "TEST MODE: NOTHING IS SAVED" else "PROGRESS IS NOT BEING SAVED", Color3.fromRGB(255, 170, 120), 6) end
+ShopUi.fetch(function() if PAGES[G.screen] then G:draw(true) end end)
 GuiService.MenuOpened:Connect(function() if G.screen == "play" and G.mode == "level" then G:go("pause") end end)
 cam:GetPropertyChangedSignal("ViewportSize"):Connect(function() Input.arrange(G.lv.n) end)
 Run:BindToRenderStep("Skybreak", Enum.RenderPriority.Camera.Value + 1, function(dt)

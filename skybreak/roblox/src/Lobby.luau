@@ -15,16 +15,18 @@ for i, p in T.PADS do                            -- in a ring, the two smallest 
 end
 Lobby.ZONES = {
 	{key = "levels", x = -46, y = -8, z = 0, r = 3.4, label = "LEVELS 1 TO 100"}, {key = "shop", x = 46, y = -10, z = 0, r = 3.2, label = "SHOP"}, {key = "tryon", x = 46, y = 3, z = 0, r = 3, label = "TRY EFFECTS"},
+	{key = "bot", x = 7.5, y = 26.5, z = 0, r = 2.4, label = "PRACTICE VS BOT"},
 	{key = "char", x = 0, y = 25.5, z = 0, r = 3, label = "UPGRADES"}, {key = "watch", x = 0, y = 42.6, z = UP, r = 3, label = "WATCH LIVE"}, {key = "watch", x = -57, y = 0, z = UP, r = 3, label = "WATCH LIVE"}, {key = "watch", x = 57, y = 0, z = UP, r = 3, label = "WATCH LIVE"},
 }
 -- {x, y, height of the floor below}
 Lobby.COINS = {{0, 0, 7}, {-60, 38, UP}, {60, 38, UP}, {-60, -36, UP}, {60, -36, UP}, {-46, -41, 1.2}, {46, -41, 1.2}, {-33.1, 35.4, 3.4}, {0, 45, 0}, {35.3, 36, 6.8}, {-24, -37, 0}, {28, -40, 6.8}}
 Lobby.COIN_VALUE = 10
+Lobby.PATH = {{-1.6, -36}, {-13, -26.5}, {-27, -14}, {-42.4, -8}}      -- the glowing way from the entrance to the levels portal
 
 local PAL = {body = {RGB(74, 80, 122), M.SmoothPlastic}, top = {RGB(104, 112, 158), M.SmoothPlastic}, trim = {CY, N}, accent = {PK, N}, prop = {RGB(92, 100, 150), M.SmoothPlastic}, prop2 = {RGB(96, 104, 140), M.Metal}, floor = {RGB(66, 72, 108), M.SmoothPlastic, 0, .12},
 	dark = {RGB(46, 50, 80), M.Metal}, stripe = {RGB(225, 235, 255), M.SmoothPlastic}, window = {RGB(120, 200, 255), N}, hazard = {RGB(255, 60, 40), N}, glass = {RGB(150, 200, 255), M.Glass, .82}, phase = {RGB(190, 110, 255), N, .45}, short = {GO, N}, cp = {GO, N},
 	gem = {GO, N}, warn = {GO, N}, white = {WH, M.SmoothPlastic}, gold = {RGB(255, 200, 60), M.Metal, 0, .3}, silver = {RGB(205, 214, 228), M.Metal, 0, .3}, bronze = {RGB(205, 127, 70), M.Metal, 0, .3}, green = {GR, N}, violet = {VI, N},
-	water = {RGB(90, 190, 255), M.Glass, .35}, foam = {RGB(210, 240, 255), N, .4}, rock = {RGB(74, 80, 104), M.Slate}, leaf = {RGB(60, 150, 92), M.Grass}, wood = {RGB(120, 86, 60), M.Wood}, tower = {RGB(44, 48, 82), M.SmoothPlastic}, tower2 = {RGB(58, 54, 98), M.SmoothPlastic}, ceil = {RGB(150, 200, 255), M.Glass, .86}}
+	water = {RGB(90, 190, 255), M.Glass, .35}, foam = {RGB(210, 240, 255), N, .4}, rock = {RGB(74, 80, 104), M.Slate}, leaf = {RGB(60, 150, 92), M.Grass}, wood = {RGB(120, 86, 60), M.Wood}, tower = {RGB(44, 48, 82), M.SmoothPlastic}, tower2 = {RGB(58, 54, 98), M.SmoothPlastic}, ceil = {RGB(150, 200, 255), M.Glass, .86}, beam = {CY, N, .7}}
 Lobby.PAL = PAL
 local LEG = {"dark", "dark", "dark"}
 
@@ -64,7 +66,23 @@ function Lobby.build(rich)                       -- rich: how much decoration, 0
 	-- ---------------------------------------------------------------- left: Levels 1 to 100
 	for i = 0, 2 do art:ring({-49.6 - i * .5, -8, 3}, 3 - i * .35, .16, if i % 2 == 0 then "trim" else "violet", 0, 32) end
 	m:box("solid", -51.6, -8, 3.2, .3, 4.2, 3.2, 0, "pad").look = LEG
-	sign(-48.8, -8, 6.6, 0, 8.6, 1.5, "LEVELS 1 - 100", CY, {back = "dark"})
+	sign(-48.8, -8, 8.4, 0, 15, 3.6, "LEVELS 1-100", CY, {back = "dark", big = true})
+	-- a light beam to the roof, and a glowing path from the entrance: the levels can be found from the first second
+	art:cyl({-49.6, -8, (HZ + 10.4) / 2}, 1.1, (HZ - 10.4) / 2, "beam", 20)
+	art:cyl({-49.6, -8, (HZ + 10.4) / 2}, .4, (HZ - 10.4) / 2, "trim", 12)
+	for i = 0, 2 do art:ring({-49.6, -8, 12 + i * 4}, 1.9 - i * .3, .12, "accent", 0, 24, true) end
+	-- seen from the entrance: which way the glowing path goes
+	sign(-3.6, -22, 2.2, -pi / 2 + .15, 6, 1.3, "‹‹  LEVELS 1-100", CY, {back = "dark", post = true})
+	for i = 1, #Lobby.PATH - 1 do
+		local a, b = Lobby.PATH[i], Lobby.PATH[i + 1]
+		local dx, dy = b[1] - a[1], b[2] - a[2]
+		local d, w = math.sqrt(dx * dx + dy * dy), math.atan2(dy, dx)
+		for s = -1, 1, 2 do art:box({(a[1] + b[1]) / 2 - s * .8 * sin(w), (a[2] + b[2]) / 2 + s * .8 * cos(w), .035}, {d / 2 + .1, .09, .02}, "trim", w) end
+		for k = 1, math.floor(d / 3.2) do          -- arrow heads along the way
+			local u = (k - .5) / math.floor(d / 3.2)
+			for s = -1, 1, 2 do art:box({a[1] + dx * u - s * .27 * sin(w), a[2] + dy * u + s * .27 * cos(w), .04}, {.42, .1, .02}, "accent", w - s * .75) end
+		end
+	end
 	art:ring({-46, -8, .05}, 3.4, .1, "trim", 0, 28, true)
 	local worlds = game:GetService("HttpService"):JSONDecode(Index).worlds
 	for i = 1, 10 do                              -- one poster for each world
@@ -92,6 +110,8 @@ function Lobby.build(rich)                       -- rich: how much decoration, 0
 	art:ring({0, 25.5, .05}, 3, .12, "green", 0, 28, true)
 	for s = -1, 1, 2 do art:cyl({s * 3.6, 28, 2}, .16, 2, "green", 8) end
 	sign(0, 28.4, 3.4, -pi / 2, 5.6, 1.5, "UPGRADES", GR, {back = "dark"})
+	art:ring({7.5, 26.5, .05}, 2.4, .12, "accent", 0, 28, true)
+	sign(7.5, 28.8, 3.4, -pi / 2, 5.6, 1.5, "PRACTICE VS BOT", PK, {back = "dark"})
 	for i, q in {{"W", -45}, {"B", -34}, {"R", -23.5}, {"S", -13.5}, {"M", 13.5}, {"G", 23.5}, {"P", 34}, {"T", 45}} do C[q[1]](m, q[2], 35.4, i) end
 	for i, q in {{"WALL RUN", -45}, {"BOX JUMPS", -34}, {"RAMPS", -23.5}, {"SLIDE GATES", -13.5}, {"MONKEY BARS", 13.5}, {"RAILS", 23.5}, {"JUMP PADS", 34}, {"CLIMB AND CRAWL", 45}} do
 		sign(q[2], 29.6, 3, -pi / 2, 4.6, .8, q[1], WH, {back = "prop", post = true})

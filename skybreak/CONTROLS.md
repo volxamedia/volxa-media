@@ -35,6 +35,12 @@ pause with P (the controller's View button). Restart at checkpoint on a controll
 | Quick Play | T, or step on a pad | click the right stick | QUICK PLAY button |
 | Use what you stand at (levels, shop, upgrades, balcony) | E | RT / R2 or Y / △ | the button that appears |
 | Character and upgrades | K | in the menu | CHARACTER button |
+| Levels | L, or the portal | in the menu | LEVELS button |
+| Continue with your highest level | Y | in the menu | CONTINUE button |
+| Season | J | in the menu | SEASON button |
+| Emote, once you own one | G | on the podium | EMOTE button |
+| Play a bot, when offered | E | RT / R2 or Y / △ | PLAY A BOT button |
+| Keep waiting, or switch to a real player | N | D-pad down | the button that appears |
 | Menu | P or Tab | View / Share | II |
 
 Sprinting, dashing, lunging and juking use stamina in a tag match. Levels 1 to 100 have no stamina.

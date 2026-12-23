@@ -280,10 +280,12 @@ elseif mode == "levels" then
 	for _, k in {"tictac", "doublewall", "barlaunch", "barswing", "wallflip"} do check(not e.skills[k] and t.skills[k], "moves that reach new places stay out of Levels 1 to 100", k) end
 	for i = 0, 10 do local s = C.fresh() s.skills = i local k = C.effects(s, "free").skills for j, q in C.SKILLS do check(k[q.key] == (j <= i), "skill order", i, q.key) end end
 	-- resets
-	local d = {char = m, coins = 1500}
-	check(Leveling.reset(d) and d.coins == 1500 and Leveling.points(m) == 50, "the first reset is free")
-	Leveling.spend(m, {1, 0, 0, 0, 0}) check(Leveling.reset(d) and d.coins == 500, "then 1,000 coins")
-	Leveling.spend(m, {1, 0, 0, 0, 0}) check(not Leveling.reset(d) and d.coins == 500 and m.stats.speed == 1, "not without the coins")
+	local d = {char = m, coins = 1500, resets = 0}
+	check(not Leveling.reset(d) and Leveling.points(m) == 0 and d.coins == 1500, "no free reset, and none for coins")
+	d.resets = 1
+	local xp = m.total
+	check(Leveling.reset(d) and d.resets == 0 and Leveling.points(m) == 50 and m.level == 50 and m.total == xp, "a bought reset gives every point back and keeps level and XP")
+	d.resets = 1 check(not Leveling.reset(d) and d.resets == 1, "nothing to give back: the reset is kept")
 	-- old saves
 	local o = Leveling.convert({level = 60, xp = 40, points = 3, stats = {speed = 30}}, {})
 	local sum = 40 for i = 1, 59 do sum += C.need(i) end
@@ -312,7 +314,9 @@ elseif mode == "levels" then
 	check(not shop(me, "upgrade", "1,0,0,0,0").ok, "all spent")
 	local function again() R.signal("Players.PlayerRemoving"):Fire(me) R.signal("Players.PlayerAdded"):Fire(me) return serde.decode("json", Rem.Load:InvokeServer()) end
 	local v = again() check(v.d.char.stats.speed == 1 and v.d.char.level == 2 and v.d.char.xp == 26 and v.shop.char.total == 126, "kept after rejoining", v.d.char.xp)
-	check(shop(me, "reset", "").ok and again().d.char.stats.speed == 0 and not shop(me, "reset", "").ok, "a reset is kept too")
+	check(not shop(me, "reset", "").ok and again().d.char.stats.speed == 1, "a reset has to be bought")
+	R.signal("Players.PlayerRemoving"):Fire(me) do local q = serde.decode("json", R.db.SkybreakProfiles1p1) q[1].Data.resets = 1 R.db.SkybreakProfiles1p1 = serde.encode("json", q) end R.signal("Players.PlayerAdded"):Fire(me)
+	check(shop(me, "reset", "").ok and again().d.char.stats.speed == 0 and not shop(me, "reset", "").ok, "a saved reset works once, and is kept")
 	-- hidden coins
 	ask(me, "lobby")
 	local c1 = Lobby.COINS[1]
@@ -340,7 +344,7 @@ elseif mode == "saves" then
 	-- the old store cannot be read: play without saving, and try again next time
 	leave() R.db[KEY], R.db.SkybreakSave1p1 = nil, text
 	R.oldFail = true v = come() check(not v.safe, "the old save could not be read: nothing is written over it")
-	leave() R.oldFail = false v = come() check(v.safe and v.d.coins == 1234, "and it is all there next time", v.d.coins)
+	leave() R.oldFail = false R.turn() v = come() check(v.safe and v.d.coins == 1234, "and it is all there next time", v.d.coins)
 	-- another server holds it
 	leave()
 	local function hold(t) local d = serde.decode("json", R.db[KEY]) d[1].MetaData.ActiveSession = {77, "elsewhere", "other"} d[1].MetaData.LastUpdate = t d[1].Data.coins = 777 R.db[KEY] = serde.encode("json", d) end
@@ -349,7 +353,7 @@ elseif mode == "saves" then
 	leave()
 	hold(1e6 + W.clock - 9000) v = come() check(v.safe and v.d.coins == 777, "a server that crashed long ago lets go")
 	-- data stores down
-	leave() local kept = R.db[KEY] R.dbFail = true v = come() check(not v.safe, "down: the player is told") R.dbFail = false leave() R.turn() check(serde.decode("json", R.db[KEY])[1].Data.coins == 777, "and nothing is lost")
+	leave() local kept = R.db[KEY] R.dbFail = true v = come() check(not v.safe, "down: the player is told") leave() R.dbFail = false R.turn() check(serde.decode("json", R.db[KEY])[1].Data.coins == 777, "and nothing is lost")
 	v = come() check(v.safe, "back up again")
 	R.close() check(serde.decode("json", R.db[KEY])[1].MetaData.ActiveSession == nil, "closing the server lets go of every save")
 end

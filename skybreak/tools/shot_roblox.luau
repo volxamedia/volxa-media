@@ -161,6 +161,21 @@ for i = 6, #a do
 		elseif q[1] == "pad" then
 			for i = 1, 3 do ask(crowd[i], "lobby") move(crowd[i], Lobby.PADS[6].x + i * .8 - 1.5, Lobby.PADS[6].y + .8, 0, 2, 1) end
 			run(5) G:press("quick") run(60)
+		elseif q[1] == "season" or q[1] == "pass" or q[1] == "tagshop" then      -- 0:season_p20, 0:pass_p50, 0:tagshop_effect_freeze_90 (frames)
+			local d = R.profiles.p1.Data
+			d.coins, d.season.stars, d.season.pass = 2140, 1240, q[1] == "season" and q[2] ~= "f10"
+			G:ask("equip", "")
+			local Ex = R.require(RS.Skybreak.Extras)
+			G.back = "play"
+			if q[1] == "tagshop" then ShopUi.tab, Ex.kind, Ex.pick = "tag", q[2], q[3] G:go("shop") else Ex.reward = q[2] G:go(q[1]) end
+			run(tonumber(q[4] or q[3]) or 60, function() air(1 / 60) end)
+		elseif q[1] == "alone" then                      -- a bot is offered on a 1v1 pad
+			G.p.here = {pos = {Lobby.PADS[1].x, Lobby.PADS[1].y, 0}, yaw = 1.57, g = 1} G.p:spawn() G.p.here = nil run(60 * 17)
+		elseif q[1] == "bot" and q[2] then               -- 0:bot_<map>_<seconds>: against a bot
+			for i = 1, 5 do crowd[i].Parent = nil end
+			local m = Tag.begin({R.player}, "medium") m.options[2] = tonumber(q[2]) m.dirty = true m.turns[1] = m.robot run(3) ask(R.player, "vote", 2)
+			while m.state ~= "play" do run(1) end
+			for _ = 1, 60 * tonumber(q[3]) do local o = m.bot.pose if o then G.yaw = math.atan2(o[3] - G.p.y, o[2] - G.p.x) end run(1) if m.state ~= "play" then break end end
 		else G:go(what) run(40) end
 		n = nil
 	end
@@ -228,7 +243,7 @@ for i = 6, #a do
 	local L = R.game.Lighting
 	shot.amb, shot.fog, shot.sky, shot.clock, shot.bright = c3(L.Ambient), c3(L:FindFirstChildOfClass("Atmosphere").Color), c3(L:FindFirstChildOfClass("Atmosphere").Decay), L.ClockTime, L.Brightness
 	shot.dens, shot.tint = L:FindFirstChildOfClass("Atmosphere").Density, c3(L:FindFirstChildOfClass("ColorCorrectionEffect").TintColor)
-	for _, f in {G.view.folder, R.game.Workspace.Stage} do
+	for _, f in {G.view.folder, R.game.Workspace.Stage, R.game.Workspace:FindFirstChild("Flair")} do
 		-- signs: drawn by the renderer as flat boards with their words
 		for _, p in f:GetDescendants() do
 			if p:IsA("BasePart") and p.Transparency < .98 then

@@ -6,6 +6,7 @@ and server scripts taken from SKYBREAK.rbxl, and tries the menus, keyboard, touc
 and the shop: every purchase, coins, boosts and trail effects.
 Then Parkour Tag: the rules, ten matches at once, whole matches in the real client on every device, all ten maps,
 the lobby, character levels and moving old saves over.
+Then the bot on all ten maps, the season (without an end, with one, and switched off), the TAG shop, resets, and every way into the levels.
 Last, nothing in the scenery may stand in the runner's way, and nothing decorative may glow before level 71. Needs `lune`. Run after tools/build_roblox.py."""
 import json
 import os
@@ -33,7 +34,8 @@ if __name__ == '__main__':
         todo = [('play', os.path.join(t, 'runs%d.json' % k)) for k in range(4)] + \
             [('menus', m) for m in ('menus', 'input', 'save')] + [('shop', m) for m in ('buy', 'leave', 'coins', 'move', 'look', 'soon')] + \
             [('scenery', str(k)) for k in range(1, 5)] + [('tagmaps', str(k)) for k in range(1, 5)] + \
-            [('tag', m) for m in ('rules', 'lobbies', 'levels', 'saves')] + [('tagplay', m) for m in ('match', 'lobby', 'maps', 'touch', 'pad')]
+            [('tag', m) for m in ('rules', 'lobbies', 'levels', 'saves')] + [('tagplay', m) for m in ('match', 'lobby', 'maps', 'touch', 'pad')] + \
+            [('bot', str(k)) for k in range(1, 5)] + [('more', m) for m in ('season', 'ending', 'off', 'tagshop', 'bot', 'places', 'fit')]
 
         def one(q):
             r = subprocess.run(['lune', 'run', os.path.join(HERE, q[0] + '_roblox.luau'), q[1]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

@@ -3,7 +3,6 @@
 local C = {}
 C.MAX = 50                                       -- highest character level
 C.STAT_MAX = 10                                  -- most points in one stat
-C.RESET_COST = 1000                              -- coins; the first reset is free
 C.TAG_CAP = .10                                  -- the most any stat can be worth in Parkour Tag
 
 function C.need(level)                           -- XP from this level to the next
@@ -15,6 +14,8 @@ C.XP = {
 	win = 200,
 	firstWin = 2,                                -- the whole match counts double on the first tag win of the day
 }
+C.COINS = {match = 20, tag = 10, survive = 15, win = 50}      -- coins from a tag match
+C.BOT = .25                                      -- the share of XP and coins a match against a bot pays
 function C.parkour(n, first) return if first then 50 + 5 * n else math.floor((50 + 5 * n) * .2 + .5) end
 -- matches already played today with the same people -> how much of the XP counts
 C.REPEAT = {{3, 1}, {6, .5}, {1e9, .1}}

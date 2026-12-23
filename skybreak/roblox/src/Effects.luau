@@ -474,6 +474,35 @@ LOOK.royal = {c = {RGB(255, 210, 60), RGB(255, 246, 190), RGB(214, 150, 20)}, ma
 end, drop = function(f, s)
 	bit(f, {shape = P.Cylinder, size = V(.1, .62, .62), color = f.c[1], mat = M.Metal, pos = s.pos - s.dir * 1.4 + near(.8), vel = s.dir * s.v * .4 + V(0, 6, 0), grav = 22, spin = V(0, 12, 3), life = .7})
 end, puff = scatter(P.Cylinder, V(.1, .7, .7), M.Metal)}
+
+-- from the season track
+LOOK.tumble = {c = {RGB(255, 170, 70), RGB(255, 70, 170), RGB(255, 226, 150)}, mark = V(.7, .7, .06), every = .16, make = function(f)
+	ribbon(f, att(f.root, 0, -.4, 0), att(f.root, 0, -1.3, 0), seq(f.c[1], f.c[2]), .7, .4, .7)
+	emitter(f, SMOKE, seq(RGB(220, 180, 130)), 14, .6, .8, 1.8, {tr = NS(.7, 1), glow = .1})
+end, drop = function(f, s)
+	local r = rnd(.7, 1.2)
+	for i = 1, 3 do bit(f, {size = V(.12, r * 1.5, r * 1.5), color = f.c[i], tr = .25, pos = s.pos - s.dir * 1.6 + s.side * rnd(-1.4, 1.4) - s.up * 1.7, turn = CFrame.Angles(0, i * 1.05, .3 * i), vel = s.dir * s.v * .45 + V(0, 9, 0), grav = 34, spin = V(-9, 0, 0), life = .75}) end
+end, puff = scatter(P.Block, V(.12, .9, .9), M.Neon)}
+LOOK.sunset = {c = {RGB(255, 190, 80), RGB(255, 90, 90), RGB(150, 60, 190)}, mark = V(1.4, .25, .06), make = function(f)
+	local c = {RGB(255, 222, 120), RGB(255, 170, 70), RGB(255, 100, 80), RGB(230, 60, 130), RGB(120, 50, 180)}
+	for i = 1, 5 do ribbon(f, att(f.root, 0, 1.5 - i * .5, 0), att(f.root, 0, 1.08 - i * .5, 0), seq(c[i]), 1, .1, 1 - i * .08) end
+end, puff = scatter(P.Block, V(1.1, .16, .3), M.Neon)}
+LOOK.rails = {c = {RGB(80, 235, 255), RGB(255, 70, 180), RGB(190, 120, 255)}, mark = V(.2, 1.6, .06), every = .07, make = function(f)
+	for x = -1, 1, 2 do ribbon(f, att(f.root, x * 1.1, -2.2, 0), att(f.root, x * 1.1, -2.5, 0), seq(if x < 0 then f.c[1] else f.c[2]), 1, .05, 1) end
+	emitter(f, SPARK, seq(f.c[1], f.c[2]), 16, .4, .4, 0, {at = f.feet})
+end, drop = function(f, s)
+	bit(f, {size = V(2.9, .12, .4), color = f.c[3], tr = .15, pos = s.pos - s.dir * 1.6 - s.up * 2.5, turn = look(Vector3.zero, s.dir, s.up).Rotation, life = .55})
+end, puff = scatter(P.Block, V(.14, .14, 1.3), M.Neon)}
+LOOK.dawn = {c = {RGB(255, 214, 110), RGB(255, 120, 90), RGB(255, 246, 214)}, mark = V(1, 1, .06), every = .1, make = function(f)
+	ribbon(f, att(f.root, 0, .7, 0), att(f.root, 0, -.7, 0), seq(f.c[3], f.c[1], f.c[2]), 1, .2, 1)
+	emitter(f, SPARK, seq(f.c[1]), 30, .8, .55, 0, {pull = V(0, 5, 0)})
+	f.sun = part(f, P.Ball, V(1.8, 1.8, 1.8), f.c[1], M.Neon, .35)
+end, drop = function(f, s)
+	local a = rnd(0, 6.28)
+	bit(f, {size = V(.14, 1.3, .14), color = f.c[math.random(3)], pos = s.pos - s.dir * 2.2 + (s.side * cos(a) + s.up * sin(a)) * 1.5, turn = look(Vector3.zero, s.dir, s.up).Rotation * CFrame.Angles(0, 0, a - 1.57), vel = (s.side * cos(a) + s.up * sin(a)) * 5, life = .5})
+end, move = function(f, _, s)
+	f.sun.CFrame = if s.on and s.v > 3 then CF(s.pos - s.dir * 2.6 + s.up * (.5 + .3 * sin(f.t * 2))) else AWAY
+end, puff = scatter(P.Ball, V(.5, .5, .5), M.Neon)}
 Effects.LOOK = LOOK
 
 -- ------------------------------------------------------------------ the shared behaviour

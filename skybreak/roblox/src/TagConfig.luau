@@ -8,6 +8,7 @@ for i = 1, 10 do T.PADS[i] = {size = T.SIZES[(i - 1) // 2 + 1]} end
 T.PAD_R = 2.1
 T.FULL = 5                                       -- countdown once a pad is full
 T.OFFER = 20                                     -- waiting this long offers a start with fewer players
+T.BOT_OFFER = 15                                 -- alone on a 1v1 pad this long: offer a bot
 T.VOTE = 10
 T.LOAD = 4                                       -- between the vote and the first round
 T.HEAD = 3                                       -- head start for the runners

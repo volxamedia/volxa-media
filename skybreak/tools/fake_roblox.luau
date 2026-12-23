@@ -19,7 +19,14 @@ local function signal(key)
 	if not s then
 		s = {list = {}}
 		function s:Connect(f) assert(type(f) == "function") table.insert(self.list, f) return {Disconnect = function() self.list[table.find(self.list, f)] = nil end} end
-		function s:Fire(...) for _, f in table.clone(self.list) do f(...) end end
+		function s:Fire(...)
+			for _, f in table.clone(self.list) do
+				if key ~= "Players.PlayerAdded" then f(...) continue end
+				local co = coroutine.create(f)       -- joining can take long: in a thread of its own, as in Roblox
+				local ok, e = coroutine.resume(co, ...)
+				if not ok then error(debug.traceback(co, tostring(e))) end
+			end
+		end
 		function s:Wait() end
 		signals[key] = s
 	end
@@ -250,6 +257,10 @@ end
 imitate("GuiObject", "AbsoluteSize", size)
 imitate("GuiObject", "AbsolutePosition", place)
 
+-- runs the task.delay calls whose time has come
+function R.due()
+	for i = #R.later, 1, -1 do local q = R.later[i] if q.off then table.remove(R.later, i) elseif W.clock >= q.at then table.remove(R.later, i) q.f() end end
+end
 function R.open(file, opt)
 	local game = roblox.deserializePlace(fs.readFile(file))
 	R.game = game
@@ -260,7 +271,9 @@ function R.open(file, opt)
 	W.clock = 100
 	local lib = table.clone(os)
 	lib.clock = function() return W.clock end
-	lib.time = function() return math.floor(1e6 + W.clock) end
+	lib.time = function(t) return if t then os.time(t) else math.floor(1e6 + W.clock) end
+	R.later, R.main = {}, coroutine.running()      -- the test itself never sleeps
+	local env_spawn
 	local env = {game = game, workspace = ws, Instance = Instance, Enum = Enum, _G = G, os = lib,
 		-- a short wait passes at once and moves the clock; one that keeps failing (no data store) is parked until R.turn()
 		task = {wait = function(t)
@@ -268,8 +281,9 @@ function R.open(file, opt)
 				if t and t >= 60 then coroutine.yield() return t end
 				W.clock += t or 1 / 60
 				R.spins = (R.spins or 0) + 1
-				if R.dbFail or R.dbFailWrites then
-					if R.spins > 60 and coroutine.isyieldable() then table.insert(R.parked, coroutine.running()) coroutine.yield() end
+				if R.dbFail or R.dbFailWrites or R.oldFail then
+					if R.dbFail or R.oldFail then R.due() end
+					if R.spins > 60 and coroutine.isyieldable() and coroutine.running() ~= R.main then table.insert(R.parked, coroutine.running()) coroutine.yield() end
 				end
 				return t
 			end, spawn = function(f, ...)
@@ -280,8 +294,14 @@ function R.open(file, opt)
 				if not ok then error(debug.traceback(co, tostring(e))) end
 				return co
 			end,
-			defer = function(f, ...) f(...) end, delay = function(_, f, ...) f(...) end}, warn = function(...) R.warned = table.concat({...}, " ") end}
+			defer = function(f, ...) f(...) end, delay = function(t, f, ...)
+				local a = {...}
+				local q = {at = W.clock + t, f = function() env_spawn(f, table.unpack(a)) end}
+				if t < 5 then q.f() else table.insert(R.later, q) end      -- long ones wait for the clock: see R.due
+				return q
+			end, cancel = function(q) if type(q) == "table" then q.off = true end end}, warn = function(...) R.warned = table.concat({...}, " ") end}
 	for _, k in {"Vector2", "Vector3", "CFrame", "Color3", "UDim", "UDim2", "NumberRange", "NumberSequence", "ColorSequence", "NumberSequenceKeypoint", "ColorSequenceKeypoint"} do env[k] = roblox[k] end
+	env_spawn = env.task.spawn
 	env.Random = {new = function() return {NextNumber = function(_, a, b) return (a or 0) + ((b or 1) - (a or 0)) * math.random() end, NextInteger = function(_, a, b) return math.random(a, b) end} end}
 	env.typeof = function(v) return if type(v) == "userdata" and pcall(function() return v.EnumType end) then "EnumItem" else typeof(v) end
 	function env.require(m)
@@ -317,14 +337,16 @@ function R.run(s, env)
 	local e = table.clone(env)
 	e.script = s
 	local src = s.Source:gsub("%.([%a]+)", function(n) return if renamed[n] then ".Fake" .. n else nil end):gsub("Enum%.Fake", "Enum.")
-	if R.ids and (s.Name == "ShopConfig" or s.Name == "EffectsConfig") then      -- as if every product had been created
-		local n = if s.Name == "ShopConfig" then 1000 else 2000
+	local from = ({ShopConfig = 1000, EffectsConfig = 2000, TagShopConfig = 3000, SeasonConfig = 4000})[s.Name]
+	if R.edit and R.edit[s.Name] then src = R.edit[s.Name](src) end      -- a setting the owner changed
+	if R.ids and from then                         -- as if every product had been created
+		local n = from
 		src = src:gsub("id = 0", function() n += 1 return "id = " .. n end)
 	end
 	return luau.load(src, {debugName = s.Name, environment = e, injectGlobals = true, codegenEnabled = true})()
 end
 function R.random(seed) local s = (seed * 48271 + 11) % 2147483647 return function() s = s * 48271 % 2147483647 return s / 2147483647 end end
-function R.frame(dt) W.clock += dt R.render(dt) end
+function R.frame(dt) W.clock += dt R.due() R.render(dt) end
 -- what a client has been sent since the last look, for players other than the one on screen
 R.join = function(name)
 	local p = Instance.new("Player")

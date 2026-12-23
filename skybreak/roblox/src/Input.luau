@@ -6,8 +6,8 @@ local K = Enum.KeyCode
 local Input = {device = "keys", held = {}, edge = {}, stick = Vector2.zero, look = Vector2.zero, idle = 9, playing = false, big = 1}
 
 local NAMES = {
-	keys = {jump = "SPACE", slide = "C", dash = "Q", grapple = "E", slow = "F", trick = "1 2 3 4", quick = "T", char = "K", restart = "R", pause = "P"},
-	pad = {jump = K.ButtonA, slide = K.ButtonB, dash = K.ButtonX, grapple = K.ButtonR2, slow = K.ButtonL1, trick = "D-PAD", restart = K.ButtonR3, pause = K.ButtonSelect},
+	keys = {jump = "SPACE", slide = "C", dash = "Q", grapple = "E", slow = "F", trick = "1 2 3 4", quick = "T", char = "K", levels = "L", cont = "Y", season = "J", emote = "G", skip = "N", restart = "R", pause = "P"},
+	pad = {jump = K.ButtonA, slide = K.ButtonB, dash = K.ButtonX, grapple = K.ButtonR2, slow = K.ButtonL1, skip = "D-PAD ↓", trick = "D-PAD", restart = K.ButtonR3, pause = K.ButtonSelect},
 	touch = {jump = "JUMP", slide = "SLIDE", dash = "DASH", grapple = "HOOK", slow = "SLOW", trick = "TRICK", restart = "↺", pause = "II"},
 }
 local NICE = {ButtonA = "A", ButtonB = "B", ButtonX = "X", ButtonR2 = "RT", ButtonL1 = "LB", ButtonR3 = "RS CLICK", ButtonSelect = "VIEW",
@@ -22,7 +22,7 @@ end
 
 local KEYS = {
 	[K.Space] = "jump", [K.C] = "slide", [K.LeftControl] = "slide", [K.RightControl] = "slide", [K.Q] = "dash", [K.E] = "grapple", [K.F] = "slow",
-	[K.R] = "restart", [K.P] = "pause", [K.N] = "skip", [K.B] = "boost", [K.M] = "shop", [K.V] = "flag", [K.T] = "quick", [K.K] = "char", [K.ButtonL3] = "shop", [K.One] = "trick1", [K.Two] = "trick2", [K.Three] = "trick3", [K.Four] = "trick4",
+	[K.R] = "restart", [K.P] = "pause", [K.N] = "skip", [K.B] = "boost", [K.M] = "shop", [K.V] = "flag", [K.T] = "quick", [K.K] = "char", [K.L] = "levels", [K.Y] = "cont", [K.J] = "season", [K.G] = "emote", [K.ButtonL3] = "shop", [K.One] = "trick1", [K.Two] = "trick2", [K.Three] = "trick3", [K.Four] = "trick4",
 	[K.ButtonA] = "jump", [K.ButtonB] = "slide", [K.ButtonX] = "dash", [K.ButtonY] = "grapple", [K.ButtonR2] = "grapple", [K.ButtonL1] = "slow",
 	[K.ButtonR1] = "dash", [K.ButtonL2] = "slide", [K.ButtonR3] = "restart", [K.ButtonSelect] = "pause",
 	[K.DPadUp] = "trick1", [K.DPadDown] = "trick2", [K.DPadLeft] = "trick3", [K.DPadRight] = "trick4",

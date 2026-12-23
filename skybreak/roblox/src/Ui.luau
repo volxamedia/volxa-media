@@ -4,6 +4,7 @@ local Players, GuiService, StarterGui = game:GetService("Players"), game:GetServ
 local Input, Poses, Build = require(script.Parent.Input), require(script.Parent.Poses), require(script.Parent.Build)
 local ShopUi, FxConfig, Effects, Score = require(script.Parent.ShopUi), require(script.Parent.EffectsConfig), require(script.Parent.Effects), require(script.Parent.Score)
 local TagUi, LevelConfig = require(script.Parent.TagUi), require(script.Parent.LevelConfig)
+local Extras = require(script.Parent.Extras)
 local Ui = {}
 local RGB = Color3.fromRGB
 local CY, PK, DIM, INK = RGB(89, 242, 255), RGB(255, 77, 154), RGB(150, 160, 185), RGB(12, 14, 28)
@@ -49,7 +50,7 @@ local ROW, COL = Enum.FillDirection.Horizontal, Enum.FillDirection.Vertical
 local MID = Enum.HorizontalAlignment.Center
 local CENTER = Enum.TextXAlignment.Center
 
-local hud, back, menu, page, scale, hudScale
+local hud, back, menu, page, foot, scale, hudScale
 local H = {}
 local lines = {}
 function Ui.build(player)
@@ -97,7 +98,9 @@ function Ui.build(player)
 	menu = mk("ScreenGui", {Name = "SkybreakMenu", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, DisplayOrder = 3, Parent = gui})
 	H.shade = mk("Frame", {Size = UDim2.new(1, 0, 1, 200), Position = UDim2.fromOffset(0, -100), BackgroundColor3 = INK, BorderSizePixel = 0, Parent = menu})
 	page = mk("ScrollingFrame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4, CanvasSize = UDim2.new(),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y, Selectable = false, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = menu})
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, ClipsDescendants = true, Selectable = false, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = menu})
+	-- the way back stands still under the page, inside the safe part of every screen
+	foot = mk("Frame", {Name = "Foot", AnchorPoint = Vector2.new(0, 1), Size = UDim2.new(1, 0, 0, 50), BackgroundTransparency = 1, Visible = false, Parent = menu})
 	Ui.resize()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function() Ui.resize() if Ui.again then Ui.again() end end)
 end
@@ -122,6 +125,20 @@ local function button(parent, name, value, label, sub, o)
 	if not o.off then b.Activated:Connect(function() Ui.press(name, value) end) end
 	return b
 end
+-- buttons at the bottom that never scroll away: {{name, value, label, options, sub}}
+local FOOT = 52
+local function footer(items, mid)
+	local s = Ui.s
+	foot.Visible = true
+	mk("UIPadding", {PaddingLeft = UDim.new(0, 28 * s), PaddingRight = UDim.new(0, 20 * s), PaddingTop = UDim.new(0, 5 * s), PaddingBottom = UDim.new(0, 7 * s), Parent = foot})
+	list(ROW, 6 * s, {VerticalAlignment = Enum.VerticalAlignment.Center, HorizontalAlignment = if mid then MID else Enum.HorizontalAlignment.Left}).Parent = foot
+	for i, q in items do
+		local o = q[4] or {}
+		o.order, o.h = i, 40
+		button(foot, q[1], q[2], q[3], q[5], o)
+	end
+	page.Size -= UDim2.fromOffset(0, FOOT * s)
+end
 local function row(order, h, gap, wrap)
 	local s = Ui.s
 	local f = mk("Frame", {LayoutOrder = order, Size = UDim2.new(1, 0, 0, h * s), BackgroundTransparency = 1, Parent = page})
@@ -141,13 +158,17 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 	local had = GuiService.SelectedObject and GuiService.SelectedObject.Name
 	local keep = page.CanvasPosition
 	page:ClearAllChildren()
+	foot:ClearAllChildren()
+	foot.Visible = false
+	Extras.reset()
 	Ui.sum = nil
-	-- the effects page leaves room for the live preview: beside it, or above it on an upright phone
-	local split = screen == "shop" and ShopUi.tab == "effects"
+	-- a page with a live preview leaves room for it: beside the page, or above it on an upright phone
+	local split = Extras.split(screen)
 	local half = screen == "char" or screen == "podium"      -- the character stands beside the page, or above it
 	split = split or half
 	page.Size = if not split then UDim2.fromScale(1, 1) elseif Ui.wide then UDim2.fromScale(.56, 1) else UDim2.fromScale(1, .62)
 	page.Position = if split and not Ui.wide then UDim2.fromScale(0, .38) else UDim2.new()
+	foot.Size, foot.Position = UDim2.new(page.Size.X.Scale, 0, 0, FOOT * Ui.s), UDim2.fromScale(0, 1)
 	H.shade.Size = if split and Ui.wide then UDim2.new(.56, 200, 1, 200) else UDim2.new(1, 400, 1, 200)
 	H.shade.Position = if split and Ui.wide then UDim2.fromOffset(-200, -100) elseif split then UDim2.new(0, -200, .38, 0) else UDim2.fromOffset(-200, -100)
 	menu.Enabled = screen ~= "play"
@@ -155,19 +176,20 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 	Ui.again = nil
 	if screen == "play" then GuiService.SelectedObject = nil return end
 	Ui.again = function() Ui.draw(screen, st) end
-	local s, save, mid = Ui.s, st.save, screen == "pause" or screen == "results" or screen == "vote" or screen == "tagpause"
+	local s, save, mid = Ui.s, st.save, screen == "pause" or screen == "results" or screen == "vote" or screen == "tagpause" or screen == "bot" or screen == "askreset"
 	H.shade.BackgroundTransparency = if screen == "menu" or screen == "custom" then .75 elseif screen == "results" and st.result.show then .8 elseif split then .12 elseif screen == "vote" then .4 else .3
 	mk("UIPadding", {PaddingLeft = UDim.new(0, 28 * s), PaddingRight = UDim.new(0, 20 * s), PaddingTop = UDim.new(0, 12 * s), PaddingBottom = UDim.new(0, 20 * s), Parent = page})
 	list(COL, 6 * s, {HorizontalAlignment = if mid then MID else Enum.HorizontalAlignment.Left,
 		VerticalAlignment = if screen == "menu" or mid then Enum.VerticalAlignment.Center else Enum.VerticalAlignment.Top}).Parent = page
-	local function backRow(o) button(row(o, 40, 8), "back", nil, "BACK", nil, {w = 130, h = 38, color = PK}) end
+	local function backRow() footer({{"back", nil, "BACK", {w = 130, color = PK}}}) end
 	local function head(t, sub)
 		local a = label(1, t, 34, WHITE, 42)
 		local b = if sub then label(2, sub, 15, RGB(200, 210, 230), 22) else nil
 		if mid then a.TextXAlignment = CENTER if b then b.TextXAlignment = CENTER end end
 	end
-	if TagUi.screens[screen] then
-		TagUi.screens[screen]({s = s, mk = mk, text = text, button = button, row = row, label = label, wide = Ui.wide, mid = function(o, list)
+	local draw = TagUi.screens[screen] or Extras.screens[screen]
+	if draw then
+		draw({s = s, foot = footer, vote = Extras.vote, mk = mk, text = text, button = button, row = row, label = label, wide = Ui.wide, split = split, mid = function(o, list)
 			local f = row(o, 42, 8)
 			f:FindFirstChildOfClass("UIListLayout").HorizontalAlignment = MID
 			for i, q in list do button(f, q[1], q[2], q[3], nil, {w = 150, h = 40, order = i, color = q[4]}) end
@@ -181,9 +203,10 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		end
 		label(1, "SKYBREAK", 56, WHITE, 60)
 		label(2, "Run. Flip. Fall upwards.", 16, CY, 24)
-		local lv = st.index.levels[save.last]
+		local next = math.min(100, save.unlocked)
+		local lv = st.index.levels[next]
 		button(page, "quick", nil, "PARKOUR TAG", "quick play: find a match", {order = 2, h = 52, on = true, color = RGB(190, 40, 110)})
-		button(page, "continue", nil, "PLAY LEVELS", "Level " .. save.last .. ": " .. lv.name, {order = 3, h = 50, on = true, color = RGB(30, 140, 165)})
+		button(page, "continue", nil, "PLAY LEVELS", "continue with level " .. next .. ": " .. lv.name, {order = 3, h = 50, on = true, color = RGB(30, 140, 165)})
 		button(page, "levels", nil, "LEVEL SELECT", won .. " of 100 finished", {order = 4, h = 46})
 		local ch = st.shop.char
 		local free = ch.level - LevelConfig.spent(ch.stats)
@@ -191,7 +214,8 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		local pair = row(5, 48, 6)
 		pair.Size = UDim2.fromOffset(300 * s, 48 * s)
 		button(pair, "custom", nil, "RUNNER", #save.gems .. " shards", {w = 147, h = 46, order = 1})
-		button(pair, "shop", nil, "SHOP", "🪙 " .. st.shop.coins, {w = 147, h = 46, order = 2, color = ShopUi.GOLD})
+		button(pair, "shop", nil, "SHOP", "💰 " .. st.shop.coins, {w = 147, h = 46, order = 2, color = ShopUi.GOLD})
+		if Extras.SEASON then button(page, "season", nil, "SEASON " .. st.shop.season.id .. ": " .. Extras.SEASON.name, if Extras.running(st.shop) then "limited time" else "over", {order = 6, h = 44, color = RGB(255, 90, 200)}) end
 		local two = row(7, 36, 6)
 		two.Size = UDim2.fromOffset(300 * s, 36 * s)
 		button(two, "settings", nil, "SETTINGS", nil, {w = 147, h = 34, order = 1, size = 14})
@@ -200,14 +224,15 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		local t = {}
 		for i, q in MED do t[i] = string.format('<font color="%s">● %d</font>', hex(q[2]), c[i]) end
 		label(8, table.concat(t, "    "), 15)
-		if not st.safe then label(9, "Progress is not being saved in this session.", 12, RGB(255, 170, 120)) end
+		if st.shop.why then label(9, ShopUi.trouble(st.shop), 12, RGB(255, 170, 120), 34) end
 	elseif screen == "pause" then
 		head("PAUSED", st.n .. "  " .. st.name)
-		for i, q in {{"resume", "RESUME"}, {"checkpoint", "RESTART AT CHECKPOINT"}, {"retry", "RESTART LEVEL"}, {"shop", "SHOP"}, {"settings", "SETTINGS"}, {"levels", "LEVEL SELECT"}, {"menu", "LOBBY"}} do
+		for i, q in {{"resume", "RESUME"}, {"checkpoint", "RESTART AT CHECKPOINT"}, {"retry", "RESTART LEVEL"}, {"shop", "SHOP"}, {"settings", "SETTINGS"}, {"levels", "LEVEL SELECT"}, {"menu", "RETURN TO LOBBY"}} do
 			button(page, q[1], nil, q[2], nil, {order = 2 + i, h = 38, color = if i == 7 then PK elseif i == 4 then ShopUi.GOLD else CY})
 		end
 	elseif screen == "levels" then
 		head("LEVEL SELECT")
+		button(row(2, 42, 0), "continue", nil, "CONTINUE", "level " .. math.min(100, save.unlocked) .. ": " .. st.index.levels[math.min(100, save.unlocked)].name, {w = UDim2.new(1, 0, 1, 0), on = true, color = RGB(30, 140, 165)})
 		local tabs = row(3, 36, 5)
 		for i = 1, 10 do button(tabs, "world", i, tostring(i), nil, {w = UDim2.new(.1, -5 * s, 1, 0), on = i == st.page, order = i}) end
 		local W = st.index.worlds[st.page]
@@ -288,7 +313,7 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		label(40, "Vaults, wall runs, climbing and monkey bars grab on by themselves; " .. L("jump") .. " leaps on, " .. L("slide") .. " lets go. Finish a trick before you land.", 13, DIM, 40)
 		backRow(41)
 	elseif screen == "shop" then
-		ShopUi.draw({s = s, mk = mk, text = text, button = button, row = row, label = label}, page, st.shop, Ui.wide and not split)
+		ShopUi.draw({s = s, mk = mk, text = text, button = button, row = row, label = label, foot = footer, tag = Extras.tab}, page, st.shop, Ui.wide and not split)
 	elseif screen == "results" then
 		local r = st.result
 		head("LEVEL COMPLETE", st.n .. "  " .. st.name)
@@ -311,6 +336,7 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		Ui.sum = sum
 		Ui.count(r, 0)
 		if r.points and r.points.xp then mline(9, "+" .. r.points.xp .. " XP" .. (if r.points.ups > 0 then "    LEVEL UP!  +" .. r.points.ups .. (if r.points.ups == 1 then " POINT" else " POINTS") else ""), 15, if r.points.ups > 0 then RGB(255, 217, 63) else DIM) end
+		for _, t in r.points and r.points.quests or {} do mline(9, "⭐ QUEST DONE: " .. t, 13, RGB(255, 217, 63)) end
 		if r.unlock ~= "" then mline(9, r.unlock, 15, CY) end
 		local f = row(10, 44, 6)
 		f:FindFirstChildOfClass("UIListLayout").HorizontalAlignment = MID
@@ -346,7 +372,7 @@ function Ui.count(r, dt, tick)
 	local R = FxConfig.RANKS[p.rank]
 	q.total.Text = "SCORE " .. total .. (if ranked then string.format('   <font color="%s">RANK %s</font>', hex(({RGB(255, 217, 63), RGB(77, 255, 154), CY, WHITE})[p.rank]), R.name) else "")
 	local u = math.clamp((r.u - 2.2) / .9, 0, 1)
-	q.coins.Text = if r.u > 2.2 then "🪙 +" .. math.floor(p.coins * u) else ""
+	q.coins.Text = if r.u > 2.2 then "💰 +" .. math.floor(p.coins * u) else ""
 	if u >= 1 then
 		local w = {if p.first then "first finish x" .. FxConfig.FIRST else "replay x" .. FxConfig.REPLAY, "rank x" .. R.bonus}
 		if p.found then w[#w + 1] = "shard +" .. FxConfig.SHARD end
@@ -358,7 +384,9 @@ end
 function Ui.focus(name)                         -- controllers need something selected
 	if Input.device ~= "pad" or not menu.Enabled then GuiService.SelectedObject = nil return end
 	local first, best
-	for _, b in page:GetDescendants() do
+	local all = page:GetDescendants()
+	table.move(foot:GetDescendants(), 1, #foot:GetDescendants(), #all + 1, all)
+	for _, b in all do
 		if b:IsA("TextButton") and b.Selectable then
 			if b.Name == name then GuiService.SelectedObject = b return end
 			if not first or b.AbsolutePosition.Y < first.AbsolutePosition.Y then first = b end
@@ -396,6 +424,7 @@ function Ui.hud(g, dt)
 	set(H.fs, "Visible", level)
 	set(H.moves, "Visible", Input.device ~= "touch" and g.mode ~= "tag")
 	set(ShopUi.H.side, "Visible", level)
+	set(ShopUi.H.home, "Visible", level and Input.device ~= "pad")
 	set(ShopUi.H.chips, "Visible", level)
 	TagUi.hud(g, dt)
 	set(H.time, "Text", Ui.clock(p.time))

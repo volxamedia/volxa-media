@@ -5,55 +5,13 @@ bought with coins.
 
 ## 1. Publish and allow saving
 1. Open `SKYBREAK.rbxl` in Roblox Studio, then **File > Publish to Roblox As** and pick your SKYBREAK game.
-2. In Studio's game settings, under **Security**, turn on **Enable Studio Access to API Services**. Without it, nothing saves in
-   Studio, and the shop stays shut there because a purchase could not be saved.
+2. In Studio, open **Game Settings > Security** and turn on **Enable Studio Access to API Services**. Without it nothing can save in
+   Studio. The shop then says TEST MODE: buying works for that session, but nothing is kept.
 
 ## 2. Create the items
-On the Creator Dashboard, open SKYBREAK and find **Monetization**. Make each item, set its price, copy its id.
-They must belong to this same game.
-
-### 8 Developer Products: ids go in `ShopConfig`, under `PRODUCTS`
-| Name | Robux | Line to change |
-|---|---|---|
-| Skip Level | 10 | `key = "skip"` |
-| Speed Boost | 15 | `key = "speed"` |
-| Super Jump | 15 | `key = "jump"` |
-| Extra Air Jump | 19 | `key = "air"` |
-| Shield | 10 | `key = "shield"` |
-| Place a Checkpoint | 10 | `key = "flag"` |
-| 2x Coins | 19 | `key = "coins"` |
-| Mega Bundle | 39 | `key = "bundle"` |
-
-### 3 Game Passes: ids go in `ShopConfig`, under `PASSES`
-| Name | Robux | Line to change |
-|---|---|---|
-| Permanent Speed | 149 | `key = "speed"` |
-| Permanent 2x Coins | 199 | `key = "coins"` |
-| VIP | 249 | `key = "vip"` |
-
-### 16 Developer Products for effects: ids go in `EffectsConfig`
-| Name | Rarity | Robux | Coins | Line to change |
-|---|---|---|---|---|
-| Neon Streak | Common | 15 | 250 | `key = "neon"` |
-| Smoke | Common | 15 | 250 | `key = "smoke"` |
-| Bubbles | Common | 15 | 250 | `key = "bubbles"` |
-| Sparkles | Common | 15 | 250 | `key = "sparkles"` |
-| Fire | Rare | 39 | 1,000 | `key = "fire"` |
-| Ice Crystals | Rare | 39 | 1,000 | `key = "ice"` |
-| Lightning | Rare | 39 | 1,000 | `key = "lightning"` |
-| Falling Petals | Rare | 39 | 1,000 | `key = "petals"` |
-| Galaxy | Epic | 79 | 3,500 | `key = "galaxy"` |
-| Pixel Glitch | Epic | 79 | 3,500 | `key = "glitch"` |
-| Rainbow Wave | Epic | 79 | 3,500 | `key = "rainbow"` |
-| Shadow Clones | Epic | 79 | 3,500 | `key = "clones"` |
-| Dragon Spirit | Legendary | 149 | 10,000 | `key = "dragon"` |
-| Black Hole | Legendary | 149 | 10,000 | `key = "hole"` |
-| Phoenix Wings | Legendary | 149 | 10,000 | `key = "phoenix"` |
-| Reality Tear | Legendary | 149 | 10,000 | `key = "tear"` |
-
-Royal Gold comes with the VIP pass and needs no product of its own.
-
-In Studio the two scripts are under **ReplicatedStorage > Skybreak**. Change `id = 0` to the id on that line, then publish again.
+`PRODUCTS.md` lists all 68: the exact name, type, price, description, and the config line its id goes on.
+On the Creator Dashboard, open SKYBREAK and find **Monetization**. Make an item, set its price, copy its id, and put it in place
+of `id = 0`. The items must belong to this same game. You can start with a few and add the rest later.
 The price people see and pay is the one on the Creator Dashboard.
 
 ## 3. Try it
@@ -69,5 +27,10 @@ See `TAG_SETUP.md`, which lists all of them.
 - **Helped runs:** a run that used a speed or jump boost, Permanent Speed, an extra air jump, a shield or a placed checkpoint
   still earns coins and unlocks the next level, but sets no best time, medal or ghost. 2x Coins does not count as help.
 - **Duplicates:** if someone pays Robux for an effect they already own, they get its coin price.
+- **Saves that load slowly:** the server keeps trying for as long as the player is there, and the shop opens by itself when the save is
+  in. A temporary save is never written over a real one.
+- **Stat Reset** gives every point back and keeps level and XP. If it cannot be used right away, it is kept as a free reset.
+- **Pick the Map** is kept as a token until the picked map is really played.
+- **Season pass:** counts for its own season. Someone who pays for it twice gets 10,000 coins.
 - **Passes that make a boost pointless:** Speed Boost is not sold to someone with Permanent Speed, nor 2x Coins to someone with
   the 2x Coins pass.

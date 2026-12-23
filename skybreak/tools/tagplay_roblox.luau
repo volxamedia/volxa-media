@@ -27,6 +27,9 @@ end
 local function match() for _, m in Tag.matches do return m end end
 local function shows(name) local s = me.PlayerGui.SkybreakMenu for _, b in s:GetDescendants() do if b.Name == name then return b end end return nil end
 local function hud(name) return TagUi.H[name] end
+local function give(f)                           -- changes the player's save on the server, and tells their screen
+	f(R.profiles.p1.Data) G:ask("equip", "")
+end
 local other = R.join("P2")
 local OID = other.FakeUserId
 local function pads(p, i, k) ask(p, "lobby") move(p, Lobby.PADS[i].x + .3 * (k or 1), Lobby.PADS[i].y, 0) end
@@ -129,7 +132,7 @@ elseif mode == "lobby" then
 		check(G.near and G.near.key == z.key, z.key, "zone")
 		check(hud("use").Visible, z.key, "prompt")
 		Input.edge.grapple = true run(3)
-		local want = ({levels = "levels", shop = "shop", tryon = "shop", char = "char", watch = "play"})[z.key]
+		local want = ({levels = "levels", shop = "shop", tryon = "shop", char = "char", bot = "bot", watch = "play"})[z.key]
 		check(G.screen == want, z.key, "opens", G.screen)
 		if G.screen ~= "play" then Ui.press("back") run(3) check(G.screen == "play" and G.mode == "lobby", z.key, "and back", G.screen) end
 	end
@@ -169,7 +172,11 @@ elseif mode == "lobby" then
 	Ui.press("undo") check(TagUi.plan[1] == 0 and G.shop.char.stats.speed == 0, "undo")
 	Ui.press("plus", 3) Ui.press("confirm") check(G.shop.char.stats.agility == 1 and TagUi.plan[3] == 0, "confirm")
 	check(math.abs(G.p.ag - 1.02) < 1e-9, "it works at once", G.p.ag)
-	Ui.press("resetchar") check(G.shop.char.stats.agility == 0 and G.p.ag == 1, "reset")
+	Ui.press("askreset") check(G.screen == "askreset" and shows("robux") == nil or shows("robux"), "a reset asks first", G.screen)
+	Ui.press("back") check(G.screen == "char" and G.shop.char.stats.agility > 0, "NO keeps them", G.screen)
+	Ui.press("askreset") Ui.press("resetchar") check(G.shop.char.stats.agility > 0, "not without paying")
+	give(function(d) d.resets = 1 end)
+	Ui.press("resetchar") check(G.shop.char.stats.agility == 0 and G.p.ag == 1 and G.screen == "char", "reset", G.screen)
 	Ui.press("back") check(G.screen == "play", "back")
 	-- a maxed character: every stat, the aura, and the level setting that keeps stats out of the levels
 	G.shop.char = {v = 2, level = 50, xp = 0, total = 0, resets = 1, stats = {speed = 10, stamina = 10, agility = 10, movement = 10, skills = 10}}

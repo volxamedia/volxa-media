@@ -8,6 +8,7 @@ local Shared = RS:WaitForChild("Skybreak")
 local Index = HttpService:JSONDecode(require(Shared.Index))
 local Levels, Lobby, Leveling = require(Shared.LevelConfig), require(Shared.Lobby), require(script.Parent.Leveling)
 local Saves, TagServer, Boards = require(script.Parent.Saves), require(script.Parent.TagServer), require(script.Parent.Boards)
+local Season, SeasonConfig, Items = require(script.Parent.Season), require(Shared.SeasonConfig), require(Shared.TagShopConfig)
 local Economy, Score, Shop, FxConfig = require(script.Parent.Economy), require(Shared.Score), require(Shared.ShopConfig), require(Shared.EffectsConfig)
 
 local remotes = Instance.new("Folder")
@@ -43,7 +44,7 @@ local function deep(t)
 	return o
 end
 
--- live[player] = {d: the save, safe: may be written, profile: their ProfileStore session, pass: game passes owned, run: the level being played, ...}
+-- live[player] = {d: the save, safe: may be written, why: what is wrong when it may not ("loading", "studio", "lost"), profile: their ProfileStore session, pass: game passes owned, run: the level being played, ...}
 local live, loading = {}, {}
 local function retry(f)
 	for i = 1, 3 do
@@ -87,6 +88,7 @@ local function show(plr, q)
 	local full = {}                               -- maxed stats show as an aura
 	for _, s in Levels.STATS do if d.char.stats[s.key] >= Levels.STAT_MAX then full[#full + 1] = s.key end end
 	plr:SetAttribute("Aura", table.concat(full, ","))
+	plr:SetAttribute("Wear", HttpService:JSONEncode(d.on))      -- tag cosmetics and season outfits
 end
 
 -- ------------------------------------------------------------------ the run: what is being played, and for how long
@@ -107,7 +109,8 @@ end
 local function view(q)
 	local d = q.d
 	return {coins = d.coins, fx = table.clone(d.fx), fxOn = d.fxOn, boosts = table.clone(d.boosts), shields = d.shields, flags = d.flags, skips = d.skips, speedOn = d.speedOn,
-		pass = table.clone(q.pass), safe = q.safe, unlocked = d.unlocked,
+		own = table.clone(d.own), on = table.clone(d.on), picks = d.picks, resets = d.resets, season = Season.view(d), test = q.why == "studio", why = q.why,
+		pass = table.clone(q.pass), safe = q.safe or q.why == "studio", unlocked = d.unlocked,
 		char = deep(d.char), wins = d.wins, found = table.clone(Leveling.today(d).coins)}
 end
 local function push(plr, q, what, info)
@@ -156,12 +159,25 @@ local function receipt(info)
 	local q = plr and visit(plr)
 	if not q then return false end               -- gone: Roblox asks again on their next visit
 	local id = tostring(info.PurchaseId)
-	if q.closed or not q.safe then return false end
+	if q.closed then return false end
+	if q.why == "studio" then                     -- a try-out in Studio: the item works, but nothing is saved, so nothing is confirmed
+		if not q.d.receipts[id] then
+			q.d.receipts[id] = reward
+			push(plr, q, "got", {reward = reward, as = Economy.grant(q.d, reward)})
+			if reward == "skip" then useSkip(plr, q) elseif reward == "reset" and not q.match then Leveling.reset(q.d) push(plr, q, "view") end
+		end
+		return false
+	end
+	if not q.safe then return false end           -- the save is still on its way: Roblox asks again
 	local got = "again"
 	if not q.d.receipts[id] then                  -- the reward and its PurchaseId go into the save in the same moment
 		tick(q)
 		got = Economy.grant(q.d, reward)
 		q.d.receipts[id] = reward
+		if reward == "reset" and not q.match then    -- in a match, or if anything goes wrong: it stays as a free reset
+			local ok, done = pcall(Leveling.reset, q.d)
+			if ok and done then got = "reset" end
+		end
 	end
 	local kept = Saves.confirm(q.profile, function(d) return type(d) == "table" and type(d.receipts) == "table" and d.receipts[id] ~= nil end)
 	if live[plr] ~= q then return kept end
@@ -212,16 +228,29 @@ Market.PromptProductPurchaseFinished:Connect(function(user, _, bought)
 end)
 
 local ACT = {}
+local function shut(q)                            -- why nothing can be bought right now
+	if q.safe or q.why == "studio" then return nil end
+	return if q.why == "loading" then "Your save is still loading. The shop opens by itself in a moment" else "Your save is open on another server. Rejoin to go on"
+end
 function ACT.robux(plr, q, key)                   -- opens the purchase window, only ever because the player pressed a button
-	if not q.safe then return false, "The shop is closed: your save could not be loaded" end
-	if q.match then return false, "The shop opens again after the match" end
-	local kind, k = key:match("^(%a+):(%w+)$")
-	local item = kind == "product" and Economy.PRODUCT[k] or kind == "pass" and Economy.PASS[k] or kind == "fx" and Economy.EFFECT[k]
+	if shut(q) then return false, shut(q) end
+	if q.match and not (key == "product:map" and q.match.state == "vote") then return false, "The shop opens again after the match" end
+	local kind, k = key:match("^(%a+):([%w_]+)$")
+	local item = kind == "product" and Economy.PRODUCT[k] or kind == "pass" and Economy.PASS[k] or kind == "fx" and Economy.EFFECT[k] or kind == "tag" and Items.BY[k] or kind == "season" and SeasonConfig.SEASONS[tonumber(k) or 0] and SeasonConfig.SEASONS[tonumber(k)].pass
 	if not item or item.id == 0 then return false, "Coming soon" end
 	if kind == "pass" then
 		if q.pass[k] then return false, "You already own this" end
 		Market:PromptGamePassPurchase(plr, item.id)
 		return true
+	end
+	if kind == "tag" and (item.season or q.d.own[k]) then return false, if item.season then "This comes from the season" else "You already own this" end
+	if kind == "season" then
+		if tonumber(k) ~= SeasonConfig.ID or not SeasonConfig.running(os.time()) then return false, "This season is over" end
+		if q.d.season.pass then return false, "You already have the pass" end
+	end
+	if k == "reset" then
+		if q.d.resets > 0 then return false, "You still have a free reset" end
+		if Levels.spent(q.d.char.stats) == 0 then return false, "There are no points to give back" end
 	end
 	if kind == "fx" and Economy.owns(q.d, k, q.pass) then return false, "You already own this" end
 	if (k == "speed" or k == "coins") and kind == "product" and q.pass[k] then return false, "You have this forever" end
@@ -231,7 +260,7 @@ function ACT.robux(plr, q, key)                   -- opens the purchase window, 
 	return true
 end
 function ACT.coins(plr, q, key)
-	if not q.safe then return false, "The shop is closed: your save could not be loaded" end
+	if shut(q) then return false, shut(q) end
 	local ok, why = Economy.buy(q.d, key, q.pass)
 	if ok then q.dirty = true task.spawn(save, plr) end
 	return ok, why
@@ -240,6 +269,21 @@ function ACT.equip(_, q, key)
 	if key ~= "" and not (Economy.EFFECT[key] and Economy.owns(q.d, key, q.pass)) then return false, "You do not own this yet" end
 	q.d.fxOn, q.dirty = key, true
 	return true
+end
+function ACT.wear(_, q, key)                       -- "kind:item", or "kind:" to take it off
+	local kind, k = key:match("^(%a+):([%w_]*)$")
+	if not kind or not Items.KIND[kind] then return false, "Try again" end
+	local ok, why = Economy.wear(q.d, kind, k)
+	if ok then q.dirty = true end
+	return ok, why
+end
+function ACT.claim(plr, q, key)                   -- a season reward: "p12", "f5" or "all"
+	if shut(q) then return false, shut(q) end
+	Season.refresh(q.d)
+	local ok, why
+	if key == "all" then ok, why = Season.claimAll(q.d) > 0, "Nothing to claim yet" else ok, why = Season.claim(q.d, key) end
+	if ok then q.dirty = true task.spawn(save, plr) end
+	return ok, why
 end
 function ACT.skip(plr, q) return useSkip(plr, q), "Start a level first" end
 function ACT.flag(_, q)
@@ -282,6 +326,7 @@ function ACT.found(_, q, key)                     -- a hidden coin in the lobby
 	if day.coins[tostring(i)] then return false, "Already found today" end
 	day.coins[tostring(i)] = true
 	q.d.coins += Lobby.COIN_VALUE
+	Season.did(q.d, "coin", 1)
 	q.dirty = true
 	return true
 end
@@ -300,6 +345,11 @@ end
 
 -- ------------------------------------------------------------------ joining and leaving
 -- the player's own avatar, always as R15, for the client to pose
+local function whole_save(q)                      -- what the client may see of it
+	local d = table.clone(q.d)
+	d.receipts, d.lock, d.day, d.season = nil, nil, nil, nil
+	return d
+end
 local avatars = Instance.new("Folder")
 avatars.Name, avatars.Parent = "Avatars", RS
 local function dress(plr)
@@ -315,13 +365,24 @@ local function dress(plr)
 	if s > 1 then m:ScaleTo(math.clamp(5.6 / s, .6, 1.6)) end        -- everyone fits the same gaps
 	m.Parent = avatars
 end
+local PATIENCE = 8                               -- seconds before the player may start on a temporary save
 local function open(plr)
 	if live[plr] or loading[plr] then return end
 	loading[plr] = true
-	local q
-	local profile, old = Saves.open(plr, function()      -- let go of: another server has it, or this one is closing
-		if q then q.safe = false end
+	local q, inside
+	-- the save takes long: let them in on a temporary one. It is never written, and the real one takes its place when it comes
+	local early = task.delay(PATIENCE, function()
+		if inside or not plr.Parent then return end
+		q = {d = fresh(), safe = false, why = "loading", dirty = false, since = os.clock(), at = os.clock(), pass = {}}
+		live[plr] = q
+		show(plr, q)
+		passes(plr, q)
 	end)
+	local profile, old = Saves.open(plr, function()      -- let go of: another server has it, or this one is closing
+		if q and not q.closed then q.safe, q.why = false, "lost" if live[plr] == q then push(plr, q, "view") end end
+	end)
+	inside = true
+	task.cancel(early)
 	local d = fresh()
 	if profile then
 		if profile.Data.moved then old = profile.Data end
@@ -335,14 +396,25 @@ local function open(plr)
 		d.moved = true
 		profile.Data = d
 	end
-	-- without a profile the player can play, but nothing is written
-	q = {d = d, safe = profile ~= nil and profile:IsActive() and Saves.real(), profile = profile, dirty = false, since = os.clock(), at = os.clock(), pass = {}}
-	passes(plr, q)
+	local late = q                                -- playing on a temporary save since a while
+	if not late then
+		q = {dirty = false, since = os.clock(), at = os.clock(), pass = {}}
+		passes(plr, q)
+	end
+	q.d, q.profile = d, profile
+	q.safe = profile ~= nil and profile:IsActive() and Saves.real()
+	q.why = if q.safe then nil elseif profile and not Saves.real() then "studio" else "lost"
+	local gifts = Season.refresh(d)
 	loading[plr] = nil
 	live[plr] = q
 	if not plr.Parent then save(plr, true) live[plr] = nil return end
 	if profile and old ~= profile.Data then profile:Save() end      -- a new or moved save is written straight away
 	show(plr, q)
+	if late then
+		tick(q)
+		State:FireClient(plr, "reload", view(q), HttpService:JSONEncode(whole_save(q)))
+	end
+	if gifts > 0 then task.delay(3, function() if live[plr] == q then push(plr, q, "gift", gifts) end end) end
 	if q.unsure then
 		task.delay(30, function()                  -- Roblox could not say which passes they own: ask once more
 			q.unsure = nil
@@ -356,9 +428,7 @@ Load.OnServerInvoke = function(plr)
 	open(plr)
 	local q = visit(plr)
 	if not q then return nil end
-	local d = table.clone(q.d)
-	d.receipts, d.lock, d.day = nil, nil, nil
-	return HttpService:JSONEncode({d = d, safe = q.safe, shop = view(q)})
+	return HttpService:JSONEncode({d = whole_save(q), safe = q.safe, shop = view(q)})
 end
 Ghost.OnServerInvoke = function(plr, n)
 	if not ghosts or not whole(n, 1, 100) then return nil end
@@ -370,8 +440,8 @@ Ghost.OnServerInvoke = function(plr, n)
 end
 
 -- ------------------------------------------------------------------ finishing a level
-local function finish(plr, q, n, t, gem, style, ghost, combo, deaths)
-	combo, deaths = combo or 0, deaths or 0
+local function finish(plr, q, n, t, gem, style, ghost, combo, deaths, tricks)
+	combo, deaths, tricks = combo or 0, deaths or 0, tricks or 0
 	if not whole(n, 1, 100) or not number(t, 1, 36000) or not whole(style, 0, 1e9) or not whole(combo, 0, 1e6) or not whole(deaths, 0, 1e6) then return end
 	local d, lv, now, r = q.d, Index.levels[n], os.clock(), q.run
 	if not r or r.n ~= n then return end
@@ -379,6 +449,7 @@ local function finish(plr, q, n, t, gem, style, ghost, combo, deaths)
 	if boosting(q) then r.assist = true end
 	if t < lv.times[1] * (if r.assist then .3 else .5) or now - q.since < t * .85 or r.played < t * .85 - 1 then return end
 	if not Score.possible(t, style, combo, deaths) then return end
+	if not whole(tricks, 0, math.min(t * 2 + 5, style / 10)) then tricks = 0 end      -- only for the quests
 	q.run, q.since, q.dirty = nil, now, true
 	local k = tostring(n)
 	local first, found = not d.done[k], gem == true and not table.find(d.gems, n)
@@ -402,6 +473,8 @@ local function finish(plr, q, n, t, gem, style, ghost, combo, deaths)
 	d.coins += p.coins
 	p.xp = Levels.parkour(n, first)
 	p.ups = Leveling.add(d.char, p.xp)
+	p.quests = {}
+	for _, w in {{"level", 1}, {"trick", tricks}, {"clean", if deaths == 0 then 1 else 0}} do for _, text in Season.did(d, w[1], w[2]) do table.insert(p.quests, text) end end
 	return p
 end
 Finish.OnServerEvent:Connect(function(plr, n, ...)
@@ -436,8 +509,9 @@ Move.OnServerEvent:Connect(function(plr, x, y, z, yaw, g, state)
 		if q.run or TagServer.moved(plr, q, pose) then q.pose = pose end
 	end
 end)
-local function relay(list, most)                  -- list: players who can see each other
+local function relay(list, most)                  -- list: {player, entry} who can see each other. A bot is {{UserId = its id}, {pose, match}, true}
 	for _, a in list do
+		if a[3] then continue end
 		local near, at = {}, a[2].pose
 		for _, b in list do
 			local o = b[2].pose
@@ -469,15 +543,26 @@ Run.Heartbeat:Connect(function(dt)
 			table.insert(on[k], {p, q})
 		end
 	end
+	for m, list in on do if type(m) == "table" and m.bot and m.bot.pose then
+		local who = {}
+		who.UserId = m.bot.id
+		table.insert(list, {who, {pose = m.bot.pose, match = m}, true})
+	end end
 	for k, list in on do if #list > 1 then relay(list, if k == "lobby" then 12 else 8) end end
 end)
 
 -- ------------------------------------------------------------------ Parkour Tag, XP and the lobby walls
-TagServer.start({live = live, call = TagCall, paid = function(plr, q, r)
+TagServer.start({live = live, call = TagCall, push = push, paid = function(plr, q, r)
 	local p = Leveling.match(q.d, r)
 	p.ups = Leveling.add(q.d.char, p.xp)
-	if r.won then q.d.wins += 1 end
-	q.d.tagged += r.tags
+	p.coins = math.floor(p.coins * Economy.doubled(q.d, q.pass) + .5)
+	q.d.coins += p.coins
+	p.quests, p.stars = {}, 0
+	if not r.bot then                            -- practice counts for no board, no quest and no season
+		if r.won then q.d.wins += 1 end
+		q.d.tagged += r.tags
+		p.quests, p.stars = Season.match(q.d, r)
+	end
 	q.dirty = true
 	push(plr, q, "xp", p)
 	task.spawn(save, plr)
@@ -509,6 +594,25 @@ task.spawn(function()
 		wall()
 	end
 end)
+-- new quests at midnight, and the last rewards on the day a season ends
+do
+	local was, clock5 = SeasonConfig.running(os.time()), 0
+	local e, bad = SeasonConfig.ends()
+	if bad then warn("SKYBREAK season: " .. bad) end
+	if e and e > os.time() and e - os.time() < SeasonConfig.ANNOUNCE * 86400 then warn("SKYBREAK season: the end date is less than " .. SeasonConfig.ANNOUNCE .. " days away. Players were promised more notice than that.") end
+	Run.Heartbeat:Connect(function(dt)
+		clock5 += dt
+		if clock5 < 5 then return end
+		clock5 = 0
+		local on = SeasonConfig.running(os.time())
+		for p, q in live do
+			local day = q.d.season.day.n
+			local n = Season.refresh(q.d)
+			if n > 0 then q.dirty = true push(p, q, "gift", n) task.spawn(save, p) elseif on ~= was or day ~= q.d.season.day.n then push(p, q, "view") end
+		end
+		was = on
+	end)
+end
 -- ProfileStore stores and lets go of every save by itself when the server closes
 game:BindToClose(function()
 	for _, q in live do tick(q) end

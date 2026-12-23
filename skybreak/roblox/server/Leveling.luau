@@ -34,13 +34,11 @@ function L.spend(c, want)
 	for i, s in C.STATS do c.stats[s.key] += want[i] end
 	return true
 end
-function L.reset(d)
+function L.reset(d)                               -- uses up one reset token
 	local c = d.char
 	if C.spent(c.stats) == 0 then return false, "There are no points to give back" end
-	if c.resets > 0 then
-		if d.coins < C.RESET_COST then return false, "You need " .. (C.RESET_COST - d.coins) .. " more coins" end
-		d.coins -= C.RESET_COST
-	end
+	if d.resets < 1 then return false, "A reset is bought first" end
+	d.resets -= 1
 	c.resets += 1
 	c.stats = C.fresh()
 	return true
@@ -76,15 +74,21 @@ function L.today(d)
 	if type(d.day) ~= "table" or d.day.n ~= n then d.day = {n = n, won = false, coins = {}, seen = {}} end
 	return d.day
 end
--- r: {tags, survived, escapes, won, others = {user ids}} -> the XP of one finished match, and its parts
+-- r: {tags, survived, escapes, won, others = {user ids}, bot} -> the XP and coins of one finished match, and its parts
 function L.match(d, r)
-	local X, day = C.XP, L.today(d)
+	local X, day, M = C.XP, L.today(d), C.COINS
 	local seen = 1e9
 	for _, id in r.others do seen = math.min(seen, day.seen[tostring(id)] or 0) end
 	if #r.others == 0 then seen = 0 end
 	local p = {match = X.match, tags = X.tag * r.tags, survive = X.survive * r.survived, escapes = X.escape * math.min(X.escapes, r.escapes), win = if r.won then X.win else 0}
 	p.sum = p.match + p.tags + p.survive + p.escapes + p.win
+	local pay = M.match + M.tag * r.tags + M.survive * r.survived + (if r.won then M.win else 0)
+	if r.bot then                                -- practice: a quarter of everything, and nothing else changes
+		p.again, p.bot, p.first, p.xp, p.coins = 1, true, false, math.floor(p.sum * C.BOT + .5), math.floor(pay * C.BOT + .5)
+		return p
+	end
 	p.again = C.again(seen)
+	p.coins = math.floor(pay * p.again + .5)
 	p.first = r.won and not day.won
 	p.xp = math.floor(p.sum * p.again * (if p.first then X.firstWin else 1) + .5)
 	for _, id in r.others do day.seen[tostring(id)] = (day.seen[tostring(id)] or 0) + 1 end

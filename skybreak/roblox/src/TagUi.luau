@@ -1,12 +1,15 @@
 --!nocheck
 -- Screens and heads-up display for the lobby, Parkour Tag and the character upgrades.
-local Input, T, C, Fx = require(script.Parent.Input), require(script.Parent.TagConfig), require(script.Parent.LevelConfig), require(script.Parent.EffectsConfig)
+local Input, T, C, Fx, Flair, Season = require(script.Parent.Input), require(script.Parent.TagConfig), require(script.Parent.LevelConfig), require(script.Parent.EffectsConfig), require(script.Parent.Flair), require(script.Parent.SeasonConfig)
+local Extras, ShopUi = require(script.Parent.Extras), require(script.Parent.ShopUi)
 local TagUi = {plan = {0, 0, 0, 0, 0}, note = ""}
 local RGB = Color3.fromRGB
 local INK, CY, PK, GO, GR, RED, DIM, SOFT, WHITE = RGB(12, 14, 28), RGB(89, 242, 255), RGB(255, 77, 154), RGB(255, 207, 64), RGB(77, 255, 154), RGB(255, 80, 80), RGB(150, 160, 185), RGB(190, 200, 220), Color3.new(1, 1, 1)
 local MID, LEFT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Left
 local VS = {[2] = "1 V 1", [3] = "1 V 2", [4] = "1 V 3", [5] = "1 V 4", [6] = "1 V 5"}
 TagUi.VS = VS
+function TagUi.gifts(v) return Extras.free(v) end
+function TagUi.cost() local p = ShopUi.PRODUCT.reset return if p.id == 0 then "coming soon" else ShopUi.cost(p) end
 local function hex(c) return "#" .. c:ToHex() end
 local function now() return workspace:GetServerTimeNow() end
 local function secs(t) return math.max(0, math.ceil(t - now())) end
@@ -48,6 +51,18 @@ function TagUi.build(k, root, press)
 	H.char = button("char", {Position = UDim2.fromOffset(12, 116), Size = UDim2.fromOffset(150, 40), TextSize = 14}, "char")
 	H.badge = round(text({Name = "Badge", AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(1, -4, 0, 4), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = RED, BackgroundTransparency = 0, TextXAlignment = MID, TextSize = 13, Visible = false, Parent = H.char}), 12)
 	H.shop = button("shop", {Position = UDim2.fromOffset(12, 162), Size = UDim2.fromOffset(150, 34), TextSize = 14}, "lobbyshop")
+	-- beside them: the season, and the way into the levels
+	local function side(name, y, h, color, act) return button(name, {Position = UDim2.fromOffset(168, y), Size = UDim2.fromOffset(92, h), BackgroundColor3 = color, BackgroundTransparency = .1, TextSize = 14}, act or name) end
+	H.season = side("season", 60, 50, RGB(110, 30, 120))
+	H.seasonLine = mk("UIStroke", {Color = PK, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = H.season})
+	H.gifts = round(text({Name = "Gifts", AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(1, -4, 0, 4), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = RED, BackgroundTransparency = 0, TextXAlignment = MID, TextSize = 13, Visible = false, Parent = H.season}), 12)
+	H.levels = side("levels", 116, 40, RGB(30, 140, 165))
+	H.cont = side("continue", 162, 34, RGB(24, 110, 130))
+	H.emote = button("emote", {Position = UDim2.fromOffset(12, 202), Size = UDim2.fromOffset(92, 34), TextSize = 13}, "emote")
+	-- alone on a 1v1 pad: a bot, or keep waiting
+	H.botA = button("bot", {AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(.5, -5, .74, 0), Size = UDim2.fromOffset(170, 48), BackgroundColor3 = RGB(30, 140, 165), BackgroundTransparency = .1, TextSize = 16, Visible = false}, "bot")
+	H.botB = button("botwait", {AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(.5, 5, .74, 0), Size = UDim2.fromOffset(170, 48), TextSize = 16, Visible = false}, "botwait")
+	H.rival = button("switch", {AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 114), Size = UDim2.fromOffset(300, 42), BackgroundColor3 = RGB(24, 110, 70), BackgroundTransparency = .1, TextSize = 14, Visible = false}, "switch")
 	H.me = round(text({Name = "Me", Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(230, 46), BackgroundColor3 = INK, BackgroundTransparency = .4, TextSize = 14, Parent = f}))
 	mk("UIPadding", {PaddingLeft = UDim.new(0, 10), Parent = H.me})
 	H.xpBox = mk("Frame", {Position = UDim2.new(0, 0, 1, -7), Size = UDim2.new(1, -10, 0, 4), BackgroundColor3 = RGB(50, 56, 80), BorderSizePixel = 0, Parent = H.me})
@@ -56,10 +71,12 @@ function TagUi.build(k, root, press)
 	H.use = button("use", {AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .74, 0), Size = UDim2.fromOffset(250, 48), BackgroundColor3 = RGB(30, 140, 165), BackgroundTransparency = .1, TextSize = 17, Visible = false}, "use")
 end
 local MATCH = {"role", "left", "score", "stamBox", "act", "point"}
-local LOBBY = {"quick", "char", "shop", "me"}
+local LOBBY = {"quick", "char", "shop", "me", "season", "levels", "cont"}
 -- phones keep the thumbs' corners free
 function TagUi.corner(touch, h)
 	local v = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+	-- the pad's panel goes under the lobby buttons where the screen is narrow
+	if v then H.pad.Position = UDim2.new(.5, 0, 0, if v.X / math.clamp(math.min(v.X / 640, v.Y / 460), .6, 1.6) < 860 then 242 else 8) end
 	if touch and v and v.X < v.Y then            -- a phone held upright: the bottom belongs to the buttons
 		H.act.Position, H.stamBox.Position, H.point.Position = UDim2.new(.5, 0, 0, 142), UDim2.new(.5, 0, 0, 154), UDim2.new(.5, 0, 0, 178)
 		H.spec.Position, H.spec.Size = UDim2.new(.5, 0, .62, 0), UDim2.fromOffset(190, 44)
@@ -100,8 +117,11 @@ function TagUi.hud(g, dt)
 	set(H.warn, "Visible", false)
 	set(H.pad, "Visible", mode == "lobby" and g.onPad ~= nil)
 	set(H.use, "Visible", false)
+	set(H.botA, "Visible", false) set(H.botB, "Visible", false) set(H.emote, "Visible", mode == "lobby" and g.shop.on.emote ~= nil)
+	set(H.rival, "Visible", tag and g.rival ~= nil and m.bot ~= nil)
 	local keys = Input.keys()
 	if tag then
+		if g.rival and m.bot then set(H.rival, "Text", if g.switching then "Switching after this round" else safe(g.rival) .. ' wants to play!\n<font size="12">' .. (if touch then "Tap" else Input.label("skip")) .. ": switch after this round</font>") end
 		local mineTurn = m.tagger == g.me
 		local col = if mineTurn then RED else CY
 		local s = m.state
@@ -156,20 +176,37 @@ function TagUi.hud(g, dt)
 	set(keys.slow, "Text", "SLOW")
 	local c = g.shop.char
 	local free = c.level - C.spent(c.stats)
-	set(H.me, "Text", string.format('LEVEL %d   <font color="%s">🪙 %d</font>   🏆 %d\n ', c.level, hex(GO), g.shop.coins, g.shop.wins))
+	set(H.me, "Text", string.format('LEVEL %d   <font color="%s">💰 %d</font>   🏆 %d\n ', c.level, hex(GO), g.shop.coins, g.shop.wins))
 	H.xp.Size = UDim2.fromScale(if c.level >= C.MAX then 1 else c.xp / C.need(c.level), 1)
 	local pad, key = Input.device == "pad", Input.device == "keys"
 	set(H.quick, "Text", "QUICK PLAY" .. (if key then ' <font size="11">[T]</font>' elseif pad then '\n<font size="11">' .. Input.label("restart") .. "</font>" else ""))
 	set(H.char, "Text", "CHARACTER" .. (if key then ' <font size="11">[K]</font>' else ""))
 	set(H.shop, "Text", "SHOP" .. (if key then ' <font size="11">[M]</font>' elseif pad then ' <font size="11">L3</font>' else ""))
+	local z = g.shop.season
+	set(H.season, "Text", "SEASON" .. (if key then ' <font size="10">[J]</font>' else "") .. string.format('\n<font size="10" color="#ffecaa">%s</font>', if not z.on then "OVER" elseif z.ends then Season.left(z.ends, now()):upper() .. " LEFT" else "LIMITED TIME"))
+	do                                             -- a soft glow, and how many rewards wait
+		local a, n = .5 + .5 * math.sin(g.t * 2.6), TagUi.gifts(g.shop)
+		H.seasonLine.Color, H.seasonLine.Thickness, H.seasonLine.Transparency = PK:Lerp(GO, a), 1.5 + 2 * a, if z.on then .5 - .5 * a else .7
+		set(H.gifts, "Visible", n > 0)
+		set(H.gifts, "Text", tostring(n))
+	end
+	set(H.levels, "Text", "LEVELS" .. (if key then ' <font size="11">[L]</font>' else ""))
+	set(H.cont, "Text", 'CONTINUE\n<font size="10">level ' .. math.min(100, g.save.unlocked) .. (if key then " [Y]" else "") .. "</font>")
+	set(H.emote, "Text", "EMOTE" .. (if key then ' <font size="11">[G]</font>' else ""))
 	set(H.badge, "Visible", free > 0)
 	set(H.badge, "Text", tostring(free))
 	local v = g.onPad and g.padV[g.onPad]
 	if v then
 		local size = T.PADS[g.onPad].size
 		local a = string.format('<font color="%s">%s</font>  %d of %d players', hex(PK), VS[size], v.n, size)
-		local b = if v.go then "Starting in " .. secs(v.go) elseif v.offer then "Start now with " .. v.n .. "?  " .. v.yes .. " ready" elseif v.n < 2 then "Waiting for players" else "Waiting for more, " .. math.max(0, math.ceil(T.OFFER - (now() - (v.since or now())))) .. " s"
+		local b = if v.go then "Starting in " .. secs(v.go) elseif v.offer then "Start now with " .. v.n .. "?  " .. v.yes .. " ready" elseif v.bot then "Nobody here yet. Play a bot?" elseif v.n < 2 then "Waiting for players" else "Waiting for more, " .. math.max(0, math.ceil(T.OFFER - (now() - (v.since or now())))) .. " s"
 		set(H.pad, "Text", a .. '\n<font size="15">' .. b .. "</font>")
+	end
+	if v and v.bot and not v.go then
+		set(H.botA, "Visible", true) set(H.botB, "Visible", true)
+		set(H.botA, "Text", (if touch then "" else '<font color="#59f2ff">' .. Input.label("grapple") .. "</font>   ") .. "PLAY A BOT")
+		set(H.botB, "Text", (if touch then "" else '<font color="#59f2ff">' .. Input.label("skip") .. "</font>   ") .. "KEEP WAITING")
+		return
 	end
 	local use = if v and v.offer and not v.go then "START WITH " .. v.n .. " PLAYERS" elseif g.near then g.near.label else nil
 	set(H.use, "Visible", use ~= nil)
@@ -193,7 +230,8 @@ function S.vote(k, page, st)
 			{order = i, on = mineV == i, color = ({CY, PK, GO})[i]}).TextWrapped = true
 	end
 	center(k.label(4, string.format("%d players. Everyone is the tagger once. %d second rounds. Most tags wins.", m.size, T.SECONDS[m.size]), 14, SOFT, 36))
-	k.mid(5, {{"leavematch", nil, "LEAVE", PK}})
+	k.vote(k, page, st)
+	k.foot({{"leavematch", nil, "LEAVE", {w = 150, color = PK}}}, true)
 end
 function S.podium(k, page, st)
 	local g, s, m = st.g, k.s, st.g.match
@@ -206,8 +244,11 @@ function S.podium(k, page, st)
 	for i, q in r.places do
 		local f = k.row(2 + i, 30, 6)
 		f.BackgroundColor3, f.BackgroundTransparency = if q.id == g.me then RGB(30, 90, 120) else INK, .35
+		local wear = g.wearOf(q.id)               -- their name card and title
+		Flair.card(f, wear.card)
+		local title = Flair.title(wear)
 		k.text({LayoutOrder = 1, Size = UDim2.new(.12, 0, 1, 0), TextSize = 17 * s, TextXAlignment = MID, TextColor3 = ({GO, RGB(205, 214, 228), RGB(215, 137, 80)})[q.place] or DIM, Text = tostring(q.place), Parent = f})
-		k.text({LayoutOrder = 2, Size = UDim2.new(.4, 0, 1, 0), TextSize = 15 * s, Text = safe(g.nameOf(q.id)), TextTruncate = Enum.TextTruncate.AtEnd, Parent = f})
+		k.text({LayoutOrder = 2, Size = UDim2.new(.4, 0, 1, 0), TextSize = 15 * s, Text = safe(g.nameOf(q.id)) .. (if title then string.format('\n<font size="%d" color="%s">%s</font>', math.floor(10 * s), hex(GO), title) else ""), TextTruncate = Enum.TextTruncate.AtEnd, TextStrokeTransparency = .6, Parent = f})
 		k.text({LayoutOrder = 3, Size = UDim2.new(.18, 0, 1, 0), TextSize = 14 * s, Text = q.tags .. (if q.tags == 1 then " tag" else " tags"), Parent = f})
 		k.text({LayoutOrder = 4, Size = UDim2.new(.24, 0, 1, 0), TextSize = 11 * s, TextColor3 = SOFT, Text = (if q.last then string.format("last tag %.1fs", q.last) else "no tags") .. string.format("\nsurvived %.0fs", q.alive), Parent = f})
 	end
@@ -218,21 +259,27 @@ function S.podium(k, page, st)
 		for _, q in {{"match", "finished"}, {"tags", "tags"}, {"survive", "survived"}, {"escapes", "close escapes"}, {"win", "win"}} do if x[q[1]] > 0 then w[#w + 1] = q[2] .. " +" .. x[q[1]] end end
 		if x.first then w[#w + 1] = "first win today x" .. C.XP.firstWin end
 		if x.again < 1 then w[#w + 1] = "same players again x" .. x.again end
+		if x.bot then w[#w + 1] = "practice pays " .. C.BOT * 100 .. "%" end
 		k.label(11, table.concat(w, "    "), 12, SOFT, 32)
+		k.label(11, "💰 +" .. x.coins .. " coins" .. (if x.stars > 0 then "     ⭐ +" .. x.stars .. " season stars" else ""), 14, GO, 20)
+		for _, t in x.quests do k.label(11, "⭐ QUEST DONE: " .. safe(t), 12, GO, 18) end
 		H.upLine = k.label(12, "", 20, GR, 26)
 	end
 	local n, all = 0, 0
 	for _, q in m.players do if not q.gone then all += 1 if q.again then n += 1 end end end
-	local f = k.row(13, 46, 8)
+	if g.shop.on.emote and not g.watching then k.button(k.row(13, 34, 0), "emote", nil, "EMOTE", nil, {w = 130, h = 32, size = 13}) end
+	if g.rival and m.bot then k.button(k.row(12, 42, 0), "switch", nil, "PLAY " .. safe(g.rival):upper(), "a real player is waiting", {w = UDim2.new(1, 0, 1, 0), on = true, color = RGB(24, 110, 70)}) end
+	local f = k.row(14, 46, 8)
 	if not g.watching and all > 1 then
 		local mineA = m.byId[g.me] and m.byId[g.me].again
 		k.button(f, "rematch", nil, if mineA then "WAITING..." else "REMATCH", n .. " of " .. all .. " ready", {w = UDim2.new(.5, -4 * s, 1, 0), order = 1, on = not mineA, color = RGB(24, 150, 84)})
 	end
 	k.button(f, "leavematch", nil, "LOBBY", nil, {w = UDim2.new(.45, -4 * s, 1, 0), order = 2, color = PK})
-	H.endT = k.label(14, "", 12, DIM, 18)
+	H.endT = k.label(15, "", 12, DIM, 18)
 end
 function S.tagpause(k, page, st)
 	center(k.label(1, "THE MATCH GOES ON", 26, WHITE, 34))
+	if st.g.rival and st.g.match and st.g.match.bot then k.button(page, "switch", nil, "PLAY " .. safe(st.g.rival):upper(), "switch after this round", {order = 1, h = 46, on = true, color = RGB(24, 110, 70)}) end
 	for i, q in {{"resume", "BACK TO THE MATCH"}, {"settings", "SETTINGS"}, {"controls", "CONTROLS"}, {"leavematch", "LEAVE MATCH"}} do k.button(page, q[1], nil, q[2], nil, {order = 1 + i, h = 42, color = if i == 4 then PK else CY}) end
 end
 -- what a stat is worth with n points, in words
@@ -274,16 +321,14 @@ function S.char(k, page, st)
 		local b = k.button(f, "plus", i, "+", nil, {w = UDim2.fromOffset(44 * s, 44 * s), size = 24, off = not ok, on = ok, color = q.color:Lerp(INK, .35)})
 		b.AnchorPoint, b.Position = Vector2.new(1, .5), UDim2.new(1, -6 * s, .5, 0)
 	end
-	local f = k.row(12, 42, 6)
-	k.button(f, "confirm", nil, "CONFIRM", nil, {w = UDim2.new(.32, -5 * s, 1, 0), order = 1, off = used == 0, on = used > 0, color = RGB(24, 150, 84)})
-	k.button(f, "undo", nil, "UNDO", nil, {w = UDim2.new(.2, -5 * s, 1, 0), order = 2, off = used == 0})
-	local cost = if c.resets == 0 then "free" else C.RESET_COST .. " coins"
-	k.button(f, "resetchar", nil, "RESET", cost, {w = UDim2.new(.27, -5 * s, 1, 0), order = 3, off = C.spent(c.stats) == 0 or c.resets > 0 and g.shop.coins < C.RESET_COST, color = PK})
-	k.button(f, "back", nil, "BACK", nil, {w = UDim2.new(.2, -5 * s, 1, 0), order = 4, color = PK})
+	local spent = C.spent(c.stats)
+	k.foot({{"confirm", nil, "CONFIRM", {w = UDim2.new(.3, -7 * s, 0, 40 * s), off = used == 0, on = used > 0, color = RGB(24, 150, 84), size = 14}}, {"undo", nil, "UNDO", {w = UDim2.new(.19, -7 * s, 0, 40 * s), off = used == 0, size = 14}},
+		{"askreset", nil, "RESET", {w = UDim2.new(.3, -7 * s, 0, 40 * s), off = spent == 0, color = PK, size = 14}, if g.shop.resets > 0 then g.shop.resets .. " free" else TagUi.cost()}, {"back", nil, "BACK", {w = UDim2.new(.21, -7 * s, 0, 40 * s), color = PK, size = 14}}})
 	k.label(13, "In Parkour Tag every stat counts for at most 10%, so skill wins. In Levels 1 to 100, moves that could skip a checkpoint stay off.", 11, DIM, 32)
 end
 -- the parts of a screen that move on their own
 function TagUi.tick(g, dt)
+	Extras.tick(g)
 	if g.screen == "vote" and H.voteT and g.match then set(H.voteT, "Text", secs(g.match.ends) .. " seconds left") end
 	if g.screen == "podium" and g.match then
 		if H.endT then set(H.endT, "Text", "Back to the lobby in " .. secs(g.match.ends) .. " s") end
@@ -317,8 +362,11 @@ function TagUi.signs(g, v, Lobby)
 			v:write("live" .. i, ({"PARKOUR TAG\nstep on a pad\nto play", "SKYBREAK", "WATCH MATCHES\nfrom the balcony"})[i])
 		end
 	end
-	v:write("help", if Input.device == "touch" then "Stand on a glowing pad to play tag\nQUICK PLAY finds one for you\nFind 12 hidden coins every day"
-		else "Stand on a glowing pad to play tag\nQUICK PLAY: " .. Input.label(if Input.device == "pad" then "restart" else "quick") .. "\nFind 12 hidden coins every day")
+	-- an end date, once there is one, is on the wall for everyone from that moment on
+	local z = g.shop.season
+	local news = if z.on and z.ends then '\n<font color="#ff4d9a">SEASON ' .. z.id .. " ENDS " .. Season.date(z.ends):upper() .. "</font>" elseif z.on then "\nSEASON " .. z.id .. ": LIMITED TIME" else ""
+	v:write("help", (if Input.device == "touch" then "Stand on a glowing pad to play tag\nQUICK PLAY finds one for you\nFind 12 hidden coins every day"
+		else "Stand on a glowing pad to play tag\nQUICK PLAY: " .. Input.label(if Input.device == "pad" then "restart" else "quick") .. "\nFind 12 hidden coins every day") .. news)
 end
 local TITLE = {wins = "TAG WINS", chars = "CHARACTER LEVEL", levels = "LEVELS BEATEN"}
 function TagUi.boards(v, b)

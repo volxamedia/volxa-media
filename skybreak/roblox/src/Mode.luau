@@ -6,6 +6,7 @@ local P = script.Parent
 local S, Art, Poses, Build = require(P.Sim), require(P.Art), require(P.Poses), require(P.Build)
 local Arena, Lobby, ArenaView, T, Levels = require(P.Arena), require(P.Lobby), require(P.ArenaView), require(P.TagConfig), require(P.LevelConfig)
 local Input, Ui, Audio, Others, ShopUi, Feel, TagUi, Parts = require(P.Input), require(P.Ui), require(P.Audio), require(P.Others), require(P.ShopUi), require(P.Feel), require(P.TagUi), require(P.Parts)
+local Flair, Extras, Season = require(P.Flair), require(P.Extras), require(P.SeasonConfig)
 local V, CF, RGB, TAU = Vector3.new, CFrame.new, Color3.fromRGB, math.pi * 2
 local cos, sin, exp, clamp = math.cos, math.sin, math.exp, math.clamp
 local function wrap(a) return (a + math.pi) % TAU - math.pi end
@@ -23,6 +24,10 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 	G.near = nil                                 -- the lobby zone or pad the player stands in
 
 	local function mine() return G.match and G.match.byId[me] end
+	function G.wearOf(id)
+		if id == me then return G.shop.on end
+		return if id < 0 then {} else Flair.wear(Players:GetPlayerByUserId(id))
+	end
 	function G:arena() return self.mode ~= "level" end
 	function G:tagger() return self.match ~= nil and self.match.tagger == me end
 	-- in the field right now, and allowed to move
@@ -68,6 +73,8 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 	function G:home(screen)
 		o.remotes.Run:FireServer("leave")
 		self.playing, self.match, self.podium = nil, nil, nil
+		self.rival, self.switching, self.emoting, Extras.picking = nil, nil, nil, nil
+		Others.lobby = true
 		if self.mode ~= "lobby" then
 			self.mode = "lobby"
 			Others.clear()
@@ -81,6 +88,8 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 		ask("lobby")
 		self:boards()
 		self:go(screen or "play")
+		local z = self.shop.season                  -- an end date is announced to everyone who comes in
+		if z.on and z.ends and self.told ~= z.ends then self.told = z.ends self:say("SEASON " .. z.id .. " ENDS ON " .. Season.date(z.ends):upper(), GOLD, 5) end
 	end
 
 	-- ------------------------------------------------------------ what the stats give, by place
@@ -236,6 +245,8 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 		v.byId = {}
 		for _, q in v.players do v.byId[q.id] = q end
 		self.match = v
+		Others.lobby = nil
+		if not v.bot then self.rival, self.switching = nil, nil end
 		self.watching = v.byId[me] == nil
 		if v.state == "vote" then
 			self.podium = nil
@@ -258,6 +269,12 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 			self:say(d.name:upper(), CYAN, 3)
 		end
 		if v.state == "head" and self.round ~= v.round then
+			if v.round == 1 then                     -- match entrances
+				for _, q in v.players do
+					local key = G.wearOf(q.id).entrance
+					if key and q.spawn and (q.id == me or set.others > 0) then Flair.enter(key, Build.pos(V(q.spawn.pos[1], q.spawn.pos[2], q.spawn.pos[3]))) end
+				end
+			end
 			self.round, self.spec, self.lunge, self.juke, self.missT, self.tired, self.stam = v.round, nil, nil, nil, 0, nil, self.stamMax
 			local q = v.byId[me]
 			if q and q.spawn then self:body(q.spawn) end
@@ -314,10 +331,12 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 	function HEAR.tagged(by, target)
 		local q = Others.list[target]
 		local at = if target == me then V(G.p.x, G.p.y, G.p.z) elseif q and q.pos then q.pos + V(0, 0, 1) else nil
-		if at then burst(at, 46, RED, 8, 5, .1, .8) end
+		local wear = G.wearOf(by)                 -- the tagger's own effect and sound
+		if at and wear.effect and Flair.FX[wear.effect] and (by == me or set.others > 0) then Flair.FX[wear.effect](Build.pos(at)) elseif at then burst(at, 46, RED, 8, 5, .1, .8) end
+		local rang = wear.sound ~= nil and Flair.sound(wear.sound)
 		if by == me then
 			G:say("TAGGED " .. name(target):upper() .. "!", GREEN, 1.6)
-			Audio.play("gem")
+			if not rang then Audio.play("gem") end
 			G:bump(.3)
 			Input.rumble(.9, 200)
 			if G.shop.char.stats.skills >= Levels.STAT_MAX then      -- the signature finisher: a flourish of your own
@@ -327,12 +346,12 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 		elseif target == me then
 			G:say("TAGGED BY " .. name(by):upper(), RED, 2)
 			G.flash, G.flashC = .5, RED
-			Audio.play("die")
+			if not rang then Audio.play("die") end
 			G:bump(.4)
 			Input.rumble(1, 260)
 		else
 			table.insert(G.pops, {name(by) .. " tagged " .. name(target), RED, 0})
-			Audio.play("clean", .6)
+			if not rang then Audio.play("clean", .6) end
 		end
 		if q and G.match and G.match.state ~= "finale" then Others.drop(target, q) end
 	end
@@ -353,6 +372,19 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 		local p = G.p
 		p.x, p.y, p.z, p.vx, p.vy, p.vu, p.state, p.ground = x, y, z, 0, 0, 0, "air", nil
 		G.prev = V(x, y, z)
+	end
+	function HEAR.rival(name)
+		G.rival = name
+		G:say(name:upper() .. " WANTS TO PLAY", GREEN, 2.4)
+		Audio.play("checkpoint")
+		if G.screen == "podium" or G.screen == "tagpause" then G:draw(true) end
+	end
+	function HEAR.switching() G.switching = true G:say("SWITCHING AFTER THIS ROUND", GREEN, 2) if G.screen == "tagpause" then G:draw(true) end end
+	function HEAR.nopick() Extras.picking = nil if G.screen == "vote" then G:draw(true) end end
+	function HEAR.emote(id, key)
+		local q = Others.list[id]
+		if q and Flair.POSE[key] then q.emote, q.emoteT = key, Flair.EMOTE_T end
+		if G.podium then for i, who in G.podium do local s = G.view.statues["p" .. i] if who == id and s then s.emote, s.emoteT = key, Flair.EMOTE_T end end end
 	end
 	function HEAR.nowatch() G:say("NO MATCHES RIGHT NOW", GREY, 1.6) end
 	Call.OnClientEvent:Connect(function(what, ...) if HEAR[what] then HEAR[what](...) end end)
@@ -388,7 +420,13 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 			if key("quick") or Input.device == "pad" and key("restart") then self:press("quick") return end
 			if key("char") then self:press("char") return end
 			local offer = self.onPad and self.padV[self.onPad] and self.padV[self.onPad].offer
-			if (self.near or offer) and Input.edge.grapple then
+			if key("levels") then Ui.press("levels") return end
+			if key("cont") then Ui.press("continue") return end
+			if key("season") then Ui.press("season") return end
+			if key("emote") then self:press("emote") end
+			local bot = self.onPad and self.padV[self.onPad] and self.padV[self.onPad].bot
+			if bot and (key("skip") or Input.device == "pad" and key("trick2")) then self:press("botwait") return end
+			if (self.near or offer or bot) and Input.edge.grapple then
 				key("grapple")
 				self:press("use")
 				return
@@ -404,6 +442,7 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 					self:ask("found", tostring(i), function() self.view.found = self.shop.found end)
 				end
 			end
+		elseif self.rival and not self.switching and (key("skip") or Input.device == "pad" and key("trick2")) then self:press("switch")
 		elseif not self:fielded() and self.match then
 			if key("jump") then self:follow(1) elseif key("slide") then self:follow(-1) end
 		end
@@ -427,7 +466,24 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 				Audio.play("gem")
 				burst(V(self.p.x, self.p.y, self.p.z), 50, GOLD, 6, 5, .09, 1)
 			end)
-		elseif k == "resetchar" then self:ask("reset", "", function() TagUi.plan, TagUi.note = {0, 0, 0, 0, 0}, "All points are back" Audio.play("flow") end)
+		elseif k == "resetchar" then self:ask("reset", "", function() TagUi.plan, TagUi.note = {0, 0, 0, 0, 0}, "All points are back" Audio.play("flow") self:go("char") end)
+		elseif k == "askreset" then Extras.note = nil self:go("askreset")
+		elseif k == "bot" then
+			if self.mode == "tag" then return end
+			self.back = "play"
+			self:go("bot")
+		elseif k == "botgo" then ask("bot", v) self:go("play") self:say("GETTING THE BOT READY", CYAN, 1.6)
+		elseif k == "botwait" then ask("wait") if self.onPad and self.padV[self.onPad] then self.padV[self.onPad].bot = false end
+		elseif k == "switch" then ask("switch")
+		elseif k == "picking" then Extras.picking = true self:draw(true)
+		elseif k == "pickmap" then ask("map", v) Extras.picking = nil
+		elseif k == "emote" then
+			local e = v or self.shop.on.emote
+			if not e or not Flair.POSE[e] or self.mode == "tag" and self.screen ~= "podium" then return end
+			if self.screen == "shop" then self:go("play") end
+			self.emoting = {key = e, left = Flair.EMOTE_T}
+			ask("emote", e)
+			HEAR.emote(me, e)
 		elseif k == "vote" then ask("vote", v) if self.match then self.voted = v end
 		elseif k == "rematch" then ask("rematch")
 		elseif k == "leavematch" then ask("quit")
@@ -441,11 +497,13 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 		elseif k == "use" then
 			local z = self.near
 			if self.onPad and self.padV[self.onPad] and self.padV[self.onPad].offer then return self:press("start") end
+			if self.onPad and self.padV[self.onPad] and self.padV[self.onPad].bot then return self:press("bot") end
 			if not z then return end
 			Audio.play("ok")
 			if z.key == "watch" then ask("watch") return end
 			self.back = "play"
 			if z.key == "char" then self:press("char")
+			elseif z.key == "bot" then self:press("bot")
 			elseif z.key == "levels" then self.page = (self.save.last - 1) // 10 + 1 self:go("levels")
 			else ShopUi.tab = if z.key == "tryon" then "effects" else "boosts" self:go("shop") end
 		end
@@ -482,7 +540,7 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 	local HIGH = 420
 	function G:stage(v)
 		if self.pod then self.pod:Destroy() self.pod = nil end
-		for i = 1, 3 do local s = self.view and self.view.statues and self.view.statues["p" .. i] if s then s.run:hide() end end
+		for i = 1, 3 do local s = self.view and self.view.statues and self.view.statues["p" .. i] if s then s.run:hide() if s.flair then s.flair:destroy() end self.view.statues["p" .. i] = nil end end
 		self.podium = nil
 		if not v or not v.result then return end
 		local f, p, pal = Instance.new("Folder"), Parts.new(), Lobby.PAL
@@ -500,7 +558,7 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 		for i = 1, math.min(3, #v.result.places) do
 			local id = v.result.places[i].id
 			local m = box and box:FindFirstChild(tostring(id))
-			self.view:statue("p" .. i, m, V(spot[i][1], 1, HIGH + spot[i][2]), -math.pi / 2, if i == 1 or v.result.places[i].place == 1 then "cheer" else "idle")
+			self.view:statue("p" .. i, m, V(spot[i][1], 1, HIGH + spot[i][2]), -math.pi / 2, if i == 1 or v.result.places[i].place == 1 then "cheer" else "idle", G.wearOf(id))
 			self.podium[i] = id
 		end
 	end
@@ -512,7 +570,7 @@ function Mode.install(G, o)                      -- o: stage, nova, remotes, bur
 		G.eye = eye
 	end
 	local function clear(from, dir, far) return math.max(.6, G.w:raycast({from.X, from.Y, from.Z}, {dir.X, dir.Y, dir.Z}, far, .25) - .1) end
-	local function hideSelf() nova:hide() o.quiet() end
+	local function hideSelf() nova:hide() o.quiet() G:flair(0, false) end
 	-- true: the picture is done. Otherwise the normal camera behind the runner takes it
 	function G:arenaPicture(dt)
 		local m = self.match

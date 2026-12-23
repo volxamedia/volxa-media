@@ -217,13 +217,18 @@ elseif mode == "leave" then
 	R.dbFail = true
 	v = back()
 	check(not v.safe and not call("robux", "product:speed").ok and not pay("speed", "L10"), "no save loaded: shop shut")
+	check(v.shop.why == "loading", "and says why", v.shop.why)
 	W.clock += 5
-	R.dbFail = false
 	gone()
+	R.dbFail = false R.turn()
 	check(kept().coins == was.coins and kept().boosts.speed == was.boosts.speed and kept().receipts.L10 == nil, "and the old save survives")
 	-- two servers' worth of leaving and joining keeps every receipt
 	back()
 	check(pay("speed", "L10") and doc().receipts.L1 and doc().receipts.L2 and doc().receipts.Mbefore and doc().receipts.L9, "receipts stay")
+	-- down for a while, then back: the shop opens in the same visit, with everything in it
+	gone() R.dbFail = true v = back() check(not v.safe, "down again")
+	R.dbFail = false R.turn()
+	check(G.safe and G.shop.safe and G.shop.coins == was.coins and call("equip", "").ok and pay("speed", "L11"), "the shop opens by itself once the save is in")
 	-- pass service down on joining
 	R.passFail = true gone() v = back() R.passFail = false
 	check(v.safe and not v.shop.pass.vip, "passes unknown: the game still runs")
@@ -275,7 +280,7 @@ elseif mode == "coins" then
 	check(not call("equip", "dragon").ok, "cannot equip what you do not own")
 	-- with Robux
 	for _, e in FxC.EFFECTS do
-		if e.rarity ~= "vip" and e.key ~= "neon" then
+		if e.rarity ~= "vip" and e.rarity ~= "season" and e.key ~= "neon" then
 			W.clock += 2
 			check(call("robux", "fx:" .. e.key).ok and R.windows[#R.windows][2] == e.id, "window " .. e.key)
 			check(pay("fx:" .. e.key, "F" .. e.key) and kept().fxOn == e.key and R.player:GetAttribute("Effect") == e.key, "bought " .. e.key)
