@@ -7,6 +7,7 @@ local Server = script.Parent.Parent
 local Match = require(Server:WaitForChild("Services"):WaitForChild("Match"))
 local Characters = require(Server.Services:WaitForChild("Characters"))
 local Build = require(Server:WaitForChild("World"):WaitForChild("Build"))
+local Props = require(Server.World:WaitForChild("Props"))
 
 local C = Config.Rounds.HotSeat
 local Round = { name = "Hot Seat", icon = "👑", rule = "Guess what the player on the throne secretly picked!" }
@@ -22,22 +23,13 @@ end
 local function buildThrone(match: Match.Match): Seat
 	local cf = match.arena.throne
 	local model = Build.model(match.arena.props, "Throne")
-	local gold, red = Color3.fromRGB(255, 205, 60), Color3.fromRGB(235, 60, 90)
-	Build.disc(model, 9, 1.5, cf * CFrame.new(0, 1.5, 0), Color3.fromRGB(120, 80, 220))
-	Build.disc(model, 7, 1.5, cf * CFrame.new(0, 3, 0), gold)
-	Build.part(model, Vector3.new(7, 12, 1.5), cf * CFrame.new(0, 9, -2.6), gold)
-	Build.part(model, Vector3.new(5.4, 9, 0.6), cf * CFrame.new(0, 9, -1.7), red)
-	for _, side in { -1, 1 } do
-		Build.part(model, Vector3.new(1.4, 3, 5), cf * CFrame.new(side * 3, 5.5, 0), gold)
-		Build.ball(model, 2, cf * CFrame.new(side * 3, 15.6, -2.6), red, { Material = Enum.Material.Neon })
-	end
-	Build.ball(model, 2.6, cf * CFrame.new(0, 16, -2.6), Color3.fromRGB(120, 255, 240), { Material = Enum.Material.Neon })
+	Props.place(model, "Throne", cf * CFrame.Angles(0, math.pi, 0), 1, { solid = true })
 	local seat = Instance.new("Seat")
 	seat.Anchored = true
 	seat.Size = Vector3.new(4.4, 1.2, 4)
 	-- Seats face their front (-Z); turn it around to look at the audience.
 	seat.CFrame = cf * CFrame.new(0, 4.2, 0) * CFrame.Angles(0, math.pi, 0)
-	seat.Color = red
+	seat.Transparency = 1 -- the throne model already has a cushion
 	seat.TopSurface = Enum.SurfaceType.Smooth
 	seat.CanTouch = false -- only the server decides who sits here
 	seat.Parent = model

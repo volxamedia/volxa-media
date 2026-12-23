@@ -13,6 +13,11 @@ local Config = {}
 -- Arenas x MaxPlayers should cover it (4 x 6 = 24).
 Config.ServerSize = 24
 Config.Arenas = 4
+Config.ArenaNames = { "CANDY KINGDOM", "DEEP SEA DISCO", "BREAKFAST PLANET", "DINO JUNGLE" }
+
+---------------------------------------------------------------- LOOKS
+-- true = use the detailed Blender models. false = simple parts only (handy for very old devices).
+Config.BlenderMeshes = true
 
 ---------------------------------------------------------------- STUDIO TEST MODE
 -- Only ever active inside Roblox Studio. The server also checks RunService:IsStudio(),

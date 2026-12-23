@@ -11,6 +11,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Fx = require(script.Parent:WaitForChild("Fx"))
 local MatchUI = require(script.Parent:WaitForChild("MatchUI"))
+local Scenery = require(script.Parent:WaitForChild("Scenery"))
 local Toasts = require(script.Parent:WaitForChild("Toasts"))
 
 local LobbyUI = {}
@@ -59,6 +60,8 @@ local function openModal(kind: string, title: string, width: number, height: num
 		Active = true,
 		Parent = layer,
 	}, 24, 5)
+	Kit.decorate(frame, width, height)
+	Scenery.portrait(frame, "Brainy", { Size = UDim2.fromOffset(104, 116), Position = UDim2.fromOffset(-38, -46), ZIndex = 5 })
 	text({ Text = title, TextColor3 = COLORS.Yellow, Size = UDim2.fromOffset(width - 160, 44), Position = UDim2.fromOffset(80, 10), Parent = frame }, 40, true)
 	button({ BackgroundColor3 = COLORS.Red, Size = UDim2.fromOffset(52, 48), Position = UDim2.fromOffset(width - 64, 10), Parent = frame }, "X", 28, closeModal)
 	if not wasOpen then
@@ -114,7 +117,7 @@ end
 local function openShop()
 	local frame = openModal("shop", "SHOP", 780, 440)
 	local coins = if profile then profile.coins else 0
-	text({ Text = `🪙 {coins}`, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(150, 34), Position = UDim2.fromOffset(20, 14), Parent = frame }, 28, true)
+	text({ Text = `🪙 {coins}`, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(150, 34), Position = UDim2.fromOffset(64, 14), Parent = frame }, 28, true)
 	local tabs = { { "Trail", "Trails" }, { "NameColor", "Name colors" }, { "WinEffect", "Win effects" } }
 	for index, tab in tabs do
 		local size, position = Kit.grid(3, 3, index, 740, 50, 10)
@@ -265,6 +268,25 @@ local function drawProfile()
 	end
 end
 
+local function bigNumber(value: number)
+	local label = text({
+		Text = tostring(value),
+		TextColor3 = COLORS.Yellow,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.4),
+		Size = UDim2.fromOffset(260, 220),
+		ZIndex = 40,
+		Parent = layer,
+	}, 200, true)
+	Kit.popIn(label)
+	Fx.sound("Tick", 1.8 - value * 0.2, 1.4)
+	Fx.shake(0.25)
+	Kit.tween(label, 0.85, { TextTransparency = 1 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+	task.delay(0.9, function()
+		label:Destroy()
+	end)
+end
+
 ---------------------------------------------------------------- PUBLIC
 
 function LobbyUI.onProfile(data: any)
@@ -352,14 +374,20 @@ function LobbyUI.init()
 	})
 	drawDock()
 
-	-- Live countdown text in the queue banner.
+	-- Live countdown text in the queue banner, with a giant 3, 2, 1 at the end.
+	local lastBig = 0
 	task.spawn(function()
 		while true do
 			local label, slot = banner, lobby.slot and lobby.slots[lobby.slot]
 			if label and slot then
 				local status = "Waiting for one more player…"
 				if slot.endsAt then
-					status = `Starting in {math.max(0, math.ceil(slot.endsAt - workspace:GetServerTimeNow()))}!`
+					local seconds = math.max(0, math.ceil(slot.endsAt - workspace:GetServerTimeNow()))
+					status = `Starting in {seconds}!`
+					if seconds ~= lastBig and seconds >= 1 and seconds <= 3 then
+						bigNumber(seconds)
+					end
+					lastBig = seconds
 				end
 				label.Text = `Arena {lobby.slot}: {slot.count}/{Config.Queue.MaxPlayers} players\n{status}`
 			end

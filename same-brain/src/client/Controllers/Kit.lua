@@ -135,7 +135,16 @@ function Kit.button(props: Props, text: string, max: number, onPress: () -> ()):
 		Size = UDim2.new(1, 0, 1, -6),
 		ZIndex = button.ZIndex,
 		Parent = button,
-	}, { Kit.corner(14) })
+	}, { Kit.corner(14), new("Frame", {
+		-- Candy shine along the top.
+		Name = "Shine",
+		BackgroundColor3 = COLORS.White,
+		BackgroundTransparency = 0.78,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0, 7, 0, 4),
+		Size = UDim2.new(1, -14, 0.34, 0),
+		ZIndex = button.ZIndex,
+	}, { Kit.corner(9) }) })
 	local label = Kit.text({
 		Name = "Caption",
 		Text = text,
@@ -186,6 +195,22 @@ end
 
 function Kit.caption(button: TextButton): TextLabel
 	return button:FindFirstChild("Caption") :: TextLabel
+end
+
+-- Soft dots that make a big panel look like a party invitation. Call before adding its contents.
+function Kit.decorate(frame: Frame, width: number, height: number)
+	for index = 1, 14 do
+		local size = 26 + index * 37 % 58
+		new("Frame", {
+			Name = "Dot",
+			BackgroundColor3 = COLORS.White,
+			BackgroundTransparency = 0.94,
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(size, size),
+			Position = UDim2.fromOffset(14 + index * 211 % math.max(1, width - size - 28), 12 + index * 97 % math.max(1, height - size - 24)),
+			Parent = frame,
+		}, { Kit.corner(size) })
+	end
 end
 
 -- Greys a button out and makes it unpressable.

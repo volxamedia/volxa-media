@@ -15,6 +15,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Server = script.Parent.Parent
 local Arena = require(Server:WaitForChild("World"):WaitForChild("Arena"))
 local Build = require(Server.World:WaitForChild("Build"))
+local Props = require(Server.World:WaitForChild("Props"))
 local Characters = require(script.Parent:WaitForChild("Characters"))
 local ContentDeck = require(script.Parent:WaitForChild("ContentDeck"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
@@ -76,8 +77,10 @@ local function buildPodium(match: Match.Match, standings: { Match.Participant })
 	local colors = { Color3.fromRGB(255, 205, 60), Color3.fromRGB(205, 215, 235), Color3.fromRGB(230, 150, 90) }
 	for place = 1, 3 do
 		local height = heights[place]
-		local block = Build.part(match.arena.props, Vector3.new(8, height, 8), cf * CFrame.new(xs[place], height / 2, 0), colors[place])
-		Build.sign(block, Enum.NormalId.Back, tostring(place), Color3.new(1, 1, 1))
+		local spot = cf * CFrame.new(xs[place], 0, 0) * CFrame.Angles(0, math.pi, 0)
+		Props.place(match.arena.props, "Podium" .. place, spot, 1, { solid = true })
+		local plate = Build.part(match.arena.props, Vector3.new(3, height * 0.5, 0.2), spot * CFrame.new(0, height * 0.46, -4.75), colors[place], { Transparency = 1, CanCollide = false })
+		Build.sign(plate, Enum.NormalId.Front, tostring(place), Color3.fromRGB(245, 70, 130))
 	end
 	for place, p in standings do
 		local spot

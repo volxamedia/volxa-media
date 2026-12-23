@@ -165,6 +165,27 @@ function Fx.confetti(amount: number)
 	end
 end
 
+-- Colored stripes that whip across the screen between scenes and hide the camera cut.
+function Fx.wipe()
+	local count = 7
+	for index = 1, count do
+		local fromLeft = index % 2 == 1
+		local stripe = new("Frame", {
+			Name = "Wipe",
+			BackgroundColor3 = Config.PlayerColors[(index - 1) % #Config.PlayerColors + 1],
+			BorderSizePixel = 0,
+			Size = UDim2.fromScale(1.02, 1 / count + 0.01),
+			Position = UDim2.fromScale(0, (index - 1) / count),
+			ZIndex = 60,
+			Parent = Kit.root(),
+		})
+		task.delay(0.1 + index * 0.035, function()
+			tween(stripe, 0.38, { Position = UDim2.fromScale(if fromLeft then 1.1 else -1.1, (index - 1) / count) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		end)
+		Debris:AddItem(stripe, 0.9)
+	end
+end
+
 type Burst = { amount: number, size: number, speed: number, up: number, gravity: number, life: number, ball: boolean, text: string? }
 
 -- Throws little anchored parts around by hand: no assets needed and no physics cost.

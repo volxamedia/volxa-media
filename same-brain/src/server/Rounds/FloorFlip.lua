@@ -23,7 +23,7 @@ function Round.estimate(_players: number): number
 	return C.Questions * (C.FirstTime - C.TimeStep * 2 + C.RevealTime + 2.6)
 end
 
-type Pad = { part: BasePart, center: Vector3 }
+type Pad = { part: BasePart, trim: { BasePart }, center: Vector3 }
 
 local function padUnder(match: Match.Match, p: Match.Participant, pads: { Pad }): number?
 	local parts = Characters.parts(match:model(p))
@@ -70,7 +70,13 @@ function Round.run(match: Match.Match)
 			local top = pit * CFrame.new(math.cos(angle) * PAD_DISTANCE, 0.3, math.sin(angle) * PAD_DISTANCE)
 			local part = Build.disc(match.arena.props, PAD_RADIUS, 2, top, Config.PlayerColors[index], { Name = "Pad" .. index })
 			Build.floating(part, 22, 7, 14, SHAPES[index] .. " " .. option, Color3.new(1, 1, 1))
-			pads[index] = { part = part, center = top.Position }
+			-- A pale rim and a darker inner ring, so each answer looks like a giant button.
+			local color = Config.PlayerColors[index]
+			local trim: { BasePart } = {
+				Build.disc(match.arena.props, PAD_RADIUS + 1, 1.6, top * CFrame.new(0, -0.6, 0), color:Lerp(Color3.new(1, 1, 1), 0.65), { CanCollide = false }),
+				Build.disc(match.arena.props, PAD_RADIUS * 0.72, 0.3, top * CFrame.new(0, 0.12, 0), color:Lerp(Color3.new(1, 1, 1), 0.22), { CanCollide = false }),
+			}
+			pads[index] = { part = part, trim = trim, center = top.Position }
 		end
 
 		for index, p in match:active() do
@@ -151,10 +157,12 @@ function Round.run(match: Match.Match)
 		for index, pad in pads do
 			if not safe[index] then
 				pad.part.CanCollide = false
-				TweenService:Create(pad.part, TweenInfo.new(0.7, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
-					CFrame = pad.part.CFrame * CFrame.new(-24, 0, 0) * CFrame.Angles(0, math.rad(150), 0),
-					Transparency = 0.6,
-				}):Play()
+				for _, piece in { pad.part, table.unpack(pad.trim) } do
+					TweenService:Create(piece, TweenInfo.new(0.7, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+						CFrame = piece.CFrame * CFrame.new(-24, 0, 0) * CFrame.Angles(0, math.rad(150), 0),
+						Transparency = 0.6,
+					}):Play()
+				end
 			else
 				pad.part.Material = Enum.Material.Neon
 			end

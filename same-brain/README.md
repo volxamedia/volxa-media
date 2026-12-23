@@ -21,14 +21,33 @@ Script names in Studio are the file names without the extension.
 | Files | Location in Studio |
 | --- | --- |
 | `src/shared/` Config, Net, Janitor | ReplicatedStorage > SameBrain |
+| `src/shared/Meshes/` 43 generated model files | SameBrain > Meshes |
 | `src/server/` Main (Script), Content | ServerScriptService > SameBrainServer |
 | `src/server/Services/` Guard, ContentDeck, TextFilterService, DataService, Characters, Cosmetics, Match, RoundService, MatchService, QueueService | SameBrainServer > Services |
 | `src/server/Rounds/` BrainMatch, HotSeat, FloorFlip, SecretScale, FakeBrain, ChaosDraw, SyncRush | SameBrainServer > Rounds |
-| `src/server/World/` Build, Lobby, Arena | SameBrainServer > World |
+| `src/server/World/` Build, Props, Lobby, Arena | SameBrainServer > World |
 | `src/client/` Main (LocalScript) | StarterPlayer > StarterPlayerScripts > SameBrainClient |
-| `src/client/Controllers/` Kit, Fx, Toasts, MatchUI, LobbyUI | SameBrainClient > Controllers |
+| `src/client/Controllers/` Kit, Fx, Meshes, Scenery, Toasts, MatchUI, LobbyUI | SameBrainClient > Controllers |
+
+## Blender models
+
+The 43 models are scripted in `blender/models.py`. `blender/SameBrainProps.blend` is the editable scene.
+
+The server places each prop as a few simple solid parts. Each player's game then swaps in the detailed model and animates it. If models can't load, the simple parts stay and the game still plays.
+
+Models load in one of two ways:
+
+1. **Built while the game runs.** Nothing to import. A published game needs Experience Settings > Security > **Allow Mesh / Image APIs**.
+2. **Imported.** In Studio, use the 3D Importer on `blender/SameBrainProps.glb`, then put the resulting model in ReplicatedStorage, named `SameBrainProps`. The game uses it automatically and doesn't need the setting above.
+
+To change a model, edit `blender/models.py`, then run `pip install bpy numpy fonttools && python blender/build.py` and rebuild the place.
+Set `Config.BlenderMeshes = false` to use simple parts only.
+
+The logo lettering uses Fredoka One (SIL Open Font License, see `blender/font-LICENSE.txt`).
 
 ## Settings outside the code
+
+- **Allow Mesh / Image APIs**: see Blender models above.
 
 - **Server size 24**: Creator Hub > experience > Places > place > Access.
 - **Saving in Studio**: publish the place, then Experience Settings > Security > Enable Studio Access to API Services.

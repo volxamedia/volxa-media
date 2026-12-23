@@ -125,6 +125,12 @@ function Round.run(match: Match.Match)
 			match:fx("bridge", { built = built, needed = needed, combo = combo, at = target.Position })
 			task.delay(0.4, function()
 				if plank.Parent and not match.over then
+					-- Lamp posts pop up on both sides once the piece is in place.
+					for _, side in { -1, 1 } do
+						local post = target * CFrame.new(0, 2.2, side * 8.4)
+						Build.disc(arena.props, 0.6, 3.6, post * CFrame.new(0, 1.8, 0), Color3.new(1, 1, 1))
+						Build.ball(arena.props, 2, post * CFrame.new(0, 2.6, 0), Config.PlayerColors[built % 6 + 1], { Material = Enum.Material.Neon, CanCollide = false })
+					end
 					lineUp((built - 0.5) * pieceLength)
 				end
 			end)

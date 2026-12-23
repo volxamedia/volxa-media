@@ -8,6 +8,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Controllers = script.Parent:WaitForChild("Controllers")
 local Kit = require(Controllers:WaitForChild("Kit"))
 local Fx = require(Controllers:WaitForChild("Fx"))
+local Scenery = require(Controllers:WaitForChild("Scenery"))
 local Toasts = require(Controllers:WaitForChild("Toasts"))
 local MatchUI = require(Controllers:WaitForChild("MatchUI"))
 local LobbyUI = require(Controllers:WaitForChild("LobbyUI"))
@@ -15,6 +16,7 @@ local Config = require(Shared:WaitForChild("Config"))
 
 Kit.init()
 Fx.init()
+Scenery.init()
 Toasts.init()
 MatchUI.init()
 LobbyUI.init()
@@ -22,6 +24,15 @@ Fx.music("LobbyMusic")
 
 Net.get("State").OnClientEvent:Connect(function(state)
 	LobbyUI.setVisible(state.kind == "lobby")
+	Scenery.inLobby = state.kind == "lobby"
+	if state.kind == "intro" or state.kind == "podium" then
+		Scenery.cheer(1)
+	elseif state.kind == "reveal" then
+		Scenery.cheer(if state.data.big then 0.9 else 0.45)
+	end
+	if state.kind == "intro" or state.kind == "rule" or state.kind == "podium" then
+		Fx.wipe()
+	end
 	MatchUI.onState(state)
 end)
 Net.get("Toast").OnClientEvent:Connect(Toasts.show)

@@ -69,7 +69,7 @@ function Build.floating(part: BasePart, width: number, height: number, up: numbe
 	gui.Size = UDim2.fromScale(width, height)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, up, 0)
 	gui.LightInfluence = 0
-	gui.MaxDistance = 400
+	gui.MaxDistance = 230
 	gui.Parent = part
 	return label(gui, text, color)
 end

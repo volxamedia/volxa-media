@@ -16,6 +16,8 @@ local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Fx = require(script.Parent:WaitForChild("Fx"))
+local Meshes = require(script.Parent:WaitForChild("Meshes"))
+local Scenery = require(script.Parent:WaitForChild("Scenery"))
 local Toasts = require(script.Parent:WaitForChild("Toasts"))
 
 local MatchUI = {}
@@ -40,6 +42,16 @@ local timerFill: Frame? = nil
 local timerText: TextLabel? = nil
 local roster: { any } = {}
 local answered: { [string]: boolean } = {}
+
+-- The Blender model that stars on each rule card.
+local ROUND_MESHES: { [string]: string } = {
+	["Brain Match"] = "Brainy", ["Hot Seat"] = "Throne", ["Floor Flip"] = "Slimey", ["Secret Scale"] = "Scales",
+	["Fake Brain"] = "Sneaky", ["Chaos Draw"] = "Palette", ["SYNC RUSH"] = "Bolt",
+}
+local ROUND_COLORS: { [string]: Color3 } = {
+	["Brain Match"] = COLORS.Blue, ["Hot Seat"] = COLORS.Pink, ["Floor Flip"] = COLORS.Orange, ["Secret Scale"] = COLORS.Green,
+	["Fake Brain"] = COLORS.Red, ["Chaos Draw"] = Color3.fromRGB(120, 200, 255), ["SYNC RUSH"] = COLORS.Pink,
+}
 
 local render: (State) -> ()
 
@@ -74,6 +86,7 @@ local function makePanel(width: number, height: number, where: string, animate: 
 		Rotation = 90,
 		Parent = frame,
 	})
+	Kit.decorate(frame, width, height)
 	if animate ~= false then
 		Kit.popIn(frame)
 	end
@@ -432,6 +445,8 @@ end
 
 screens.intro = function(now)
 	local frame = makePanel(640, 190, "bottom")
+	Scenery.portrait(frame, "Brainy", { Size = UDim2.fromOffset(150, 170), Position = UDim2.fromOffset(-62, -58), ZIndex = 5 })
+	Scenery.portrait(frame, "Brainy", { Size = UDim2.fromOffset(150, 170), Position = UDim2.fromOffset(552, -58), ZIndex = 5 })
 	text({ Text = "SAME BRAIN", TextColor3 = COLORS.Yellow, Size = UDim2.fromOffset(608, 86), Position = UDim2.fromOffset(16, 14), Parent = frame }, 78, true)
 	text({ Text = `{now.data.rounds} silly rounds, then the SYNC RUSH finale!`, Size = UDim2.fromOffset(608, 34), Position = UDim2.fromOffset(16, 104), Parent = frame }, 26, true)
 	text({ Text = "Think like everyone else to win.", TextColor3 = COLORS.Cream, Size = UDim2.fromOffset(608, 28), Position = UDim2.fromOffset(16, 144), Parent = frame }, 22)
@@ -441,13 +456,27 @@ end
 
 screens.rule = function(now)
 	local data: any = now.data
-	local frame = makePanel(640, 330, "middle")
+	local frame = makePanel(760, 330, "middle")
 	header(frame, data.title)
-	local icon = text({ Text = data.icon, Size = UDim2.fromOffset(120, 100), Position = UDim2.fromOffset(260, 58), Parent = frame }, 96)
-	text({ Text = data.name, TextColor3 = COLORS.Yellow, Size = UDim2.fromOffset(608, 52), Position = UDim2.fromOffset(16, 160), Parent = frame }, 52, true)
-	text({ Text = data.text, Size = UDim2.fromOffset(580, 66), Position = UDim2.fromOffset(30, 214), Parent = frame }, 28, true)
+	-- The round's star on a spotlight, with the emoji as a badge (and as the picture if meshes are off).
+	local glow = box({ BackgroundColor3 = ROUND_COLORS[data.name] or COLORS.Pink, Size = UDim2.fromOffset(236, 226), Position = UDim2.fromOffset(20, 64), Parent = frame }, 28, 4)
+	new("UIGradient", { Color = ColorSequence.new(COLORS.White, Color3.fromRGB(150, 130, 190)), Rotation = 90, Parent = glow })
+	local mesh = ROUND_MESHES[data.name]
+	local has3d = mesh ~= nil and Meshes.get(mesh) ~= nil
+	if mesh then
+		Scenery.portrait(frame, mesh, { Size = UDim2.fromOffset(270, 270), Position = UDim2.fromOffset(3, 38), ZIndex = 3 })
+	end
+	local icon = text({
+		Text = data.icon,
+		Size = if has3d then UDim2.fromOffset(64, 60) else UDim2.fromOffset(150, 130),
+		Position = if has3d then UDim2.fromOffset(204, 246) else UDim2.fromOffset(63, 112),
+		ZIndex = 4,
+		Parent = frame,
+	}, if has3d then 54 else 120)
+	text({ Text = data.name:upper(), TextColor3 = COLORS.Yellow, Size = UDim2.fromOffset(460, 66), Position = UDim2.fromOffset(280, 66), Parent = frame }, 62, true)
+	text({ Text = data.text, Size = UDim2.fromOffset(450, 120), Position = UDim2.fromOffset(285, 140), Parent = frame }, 34, true)
 	if data.twist then
-		local tag = box({ BackgroundColor3 = COLORS.Pink, Size = UDim2.fromOffset(300, 34), Position = UDim2.fromOffset(170, 286), Parent = frame }, 12, 3)
+		local tag = box({ BackgroundColor3 = COLORS.Pink, Size = UDim2.fromOffset(300, 38), Position = UDim2.fromOffset(360, 274), Parent = frame }, 12, 3)
 		text({ Text = data.twist, Size = UDim2.new(1, -12, 1, -6), Position = UDim2.fromOffset(6, 3), Parent = tag }, 24, true)
 	end
 	Fx.sound("Whoosh")
@@ -466,6 +495,7 @@ screens.twist = function(now)
 	local data: any = now.data
 	local frame = makePanel(580, 250, "middle")
 	frame.BackgroundColor3 = COLORS.Pink
+	Scenery.portrait(frame, "Brainy", { Size = UDim2.fromOffset(130, 150), Position = UDim2.fromOffset(-50, -56), ZIndex = 5 })
 	text({ Text = "TWIST TIME!", TextColor3 = COLORS.Yellow, Size = UDim2.fromOffset(548, 50), Position = UDim2.fromOffset(16, 14), Parent = frame }, 46, true)
 	local spinner = text({ Text = "", Size = UDim2.fromOffset(548, 90), Position = UDim2.fromOffset(16, 72), Parent = frame }, 60, true)
 	local detail = text({ Text = "", Size = UDim2.fromOffset(548, 54), Position = UDim2.fromOffset(16, 176), Parent = frame }, 28, true)
@@ -665,6 +695,7 @@ screens.podium = function(now)
 			iWon = iWon or entry.id == myId
 		end
 	end
+	Scenery.portrait(frame, "Trophy", { Size = UDim2.fromOffset(130, 150), Position = UDim2.fromOffset(-66, -48), ZIndex = 5 })
 	text({ Text = data.title, TextColor3 = COLORS.Cream, Size = UDim2.fromOffset(668, 26), Position = UDim2.fromOffset(16, 8), Parent = frame }, 24, true)
 	text({ Text = "🏆 " .. (if #names > 0 then table.concat(names, " & ") else "Nobody?!") .. " 🏆", TextColor3 = COLORS.Yellow, Size = UDim2.fromOffset(668, 50), Position = UDim2.fromOffset(16, 34), Parent = frame }, 46, true)
 	for place, entry in data.ranking do
@@ -774,6 +805,12 @@ function MatchUI.onState(now: State)
 	sent, draft, lastTick = false, nil, 0
 	answered = {}
 	state = now
+	if now.kind == "intro" then
+		-- Get the 3D pictures for the rule cards ready while the title plays.
+		for _, name in ROUND_MESHES do
+			Meshes.request(name, true)
+		end
+	end
 	if now.kind == "lobby" then
 		clearPanel()
 		roster = {}
