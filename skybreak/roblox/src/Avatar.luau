@@ -62,7 +62,7 @@ function Avatar.new(model, bones, parent)
 	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("BaseScript") then d:Destroy()
-		elseif d:IsA("JointInstance") or d:IsA("WeldConstraint") then d.Enabled = false      -- this game places every part itself
+		elseif d:IsA("JointInstance") or d:IsA("WeldConstraint") or d:IsA("Constraint") then d.Enabled = false      -- this game places every part itself
 		elseif d:IsA("BasePart") then
 			d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = true, false, false, false, true
 		end

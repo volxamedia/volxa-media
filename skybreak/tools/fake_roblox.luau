@@ -76,7 +76,7 @@ roblox.implementMethod("DataModel", "IsLoaded", function() return true end)
 local closers = {}
 roblox.implementMethod("DataModel", "BindToClose", function(_, f) table.insert(closers, f) end)
 function R.close() for _, f in closers do f() end end
-roblox.implementMethod("Instance", "WaitForChild", function(o, n) return o:FindFirstChild(n) or error("no child " .. n) end)
+roblox.implementMethod("Instance", "WaitForChild", function(o, n, limit) return o:FindFirstChild(n) or (if limit then nil else error("no child " .. n)) end)
 roblox.implementMethod("Instance", "GetPropertyChangedSignal", function(o, n) return signal(o.ClassName .. ":" .. n) end)
 roblox.implementMethod("RunService", "BindToRenderStep", function(_, _, p, f) assert(type(p) == "number") R.render = f end)
 -- only the clamped values a real client keeps would be visible, so check for bad numbers here
