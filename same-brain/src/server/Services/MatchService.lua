@@ -125,8 +125,8 @@ local function finish(match: Match.Match, short: boolean): { Player }
 		ranking[place] = { id = p.id, name = p.name, score = p.score, color = p.color, won = won }
 		if p.player then
 			rewards[p.id] = DataService.finishMatch(p.player, p.score, won)
-			local data = DataService.get(p.player)
-			ranking[place].effect = data and data.equipped.WinEffect
+			local effect = DataService.equipped(p.player, "WinEffect")
+			ranking[place].effect = effect and effect.id
 		end
 	end
 	buildPodium(match, standings)
@@ -174,13 +174,14 @@ end
 	onFree runs when the arena is empty again; `stranded` lists people who wanted another
 	match but had nobody left to play with (they get re-queued).
 ]]
-function MatchService.start(index: number, players: { Player }, bots: number, onFree: (stranded: { Player }) -> ())
+function MatchService.start(index: number, players: { Player }, bots: number, onFree: (stranded: { Player }) -> (), firstPick: { player: Player, id: string }?)
 	assert(not running[index], "arena is busy")
 	if not (RunService:IsStudio() and Config.TestMode.Enabled) then
 		bots = 0 -- bots can never appear in the live game
 	end
 	-- Reserve the arena and the players right away, before anything yields.
 	local match = Match.new(arenas[index], decks[index], players, bots)
+	match.firstPick = firstPick
 	running[index] = match
 	for _, player in players do
 		playing[player] = match

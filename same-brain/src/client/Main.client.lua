@@ -11,6 +11,7 @@ local Fx = require(Controllers:WaitForChild("Fx"))
 local Scenery = require(Controllers:WaitForChild("Scenery"))
 local Toasts = require(Controllers:WaitForChild("Toasts"))
 local MatchUI = require(Controllers:WaitForChild("MatchUI"))
+local StoreUI = require(Controllers:WaitForChild("StoreUI"))
 local LobbyUI = require(Controllers:WaitForChild("LobbyUI"))
 local Config = require(Shared:WaitForChild("Config"))
 
@@ -19,6 +20,7 @@ Fx.init()
 Scenery.init()
 Toasts.init()
 MatchUI.init()
+StoreUI.init()
 LobbyUI.init()
 Fx.music("LobbyMusic")
 
@@ -34,10 +36,20 @@ Net.get("State").OnClientEvent:Connect(function(state)
 		Fx.wipe()
 	end
 	MatchUI.onState(state)
+	StoreUI.onState(state)
 end)
 Net.get("Toast").OnClientEvent:Connect(Toasts.show)
-Net.get("Profile").OnClientEvent:Connect(LobbyUI.onProfile)
-Net.get("LobbyState").OnClientEvent:Connect(LobbyUI.onLobby)
+Net.get("Profile").OnClientEvent:Connect(function(data)
+	LobbyUI.onProfile(data)
+	MatchUI.onProfile(data)
+	StoreUI.onProfile(data)
+end)
+Net.get("LobbyState").OnClientEvent:Connect(function(data)
+	LobbyUI.onLobby(data)
+	StoreUI.onLobby(data)
+end)
+Net.get("Picks").OnClientEvent:Connect(StoreUI.onPicks)
+Net.get("Store").OnClientEvent:Connect(StoreUI.onTest)
 
 local effects: { [string]: (any) -> () } = {
 	roster = MatchUI.onRoster,
@@ -51,11 +63,17 @@ local effects: { [string]: (any) -> () } = {
 		task.spawn(Fx.drumroll, seconds)
 	end,
 	emote = function(info)
-		local emote = Config.Emotes[info.emote]
+		local emote = Config.emote(info.emote)
 		if emote then
 			Fx.bubble(info.id, emote.icon, 1.6)
 			Fx.sound("Pop", 1.3, 0.6)
 		end
+	end,
+	picked = StoreUI.announce,
+	party = function(info)
+		Toasts.show(`🎉 {info.name} set off a PARTY BOMB!`, "good")
+		Scenery.cheer(1)
+		Fx.party(info.seconds)
 	end,
 	bridge = function(info)
 		Fx.sound("Good", 1 + info.combo * 0.08)

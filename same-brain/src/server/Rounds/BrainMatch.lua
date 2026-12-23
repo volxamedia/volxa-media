@@ -15,7 +15,7 @@ function Round.maxTime(_players: number): number
 end
 
 function Round.estimate(_players: number): number
-	return C.Prompts * (C.AnswerTime * 0.8 + C.RevealTime)
+	return C.Prompts * (C.AnswerTime * 0.45 + C.RevealTime)
 end
 
 function Round.run(match: Match.Match)

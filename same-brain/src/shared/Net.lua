@@ -9,8 +9,8 @@ local RunService = game:GetService("RunService")
 
 local Net = {}
 
--- Client -> server: Lobby, Submit, Emote, Shop.   Server -> client: the rest.
-local NAMES = { "Lobby", "Submit", "Emote", "Shop", "State", "Fx", "Toast", "Profile", "LobbyState" }
+-- Client -> server: Lobby, Submit, Emote, Shop, Store (Robux items).   Server -> client: the rest.
+local NAMES = { "Lobby", "Submit", "Emote", "Shop", "Store", "State", "Fx", "Toast", "Profile", "LobbyState", "Picks" }
 
 local FOLDER = "SameBrainRemotes"
 

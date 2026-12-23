@@ -53,6 +53,10 @@ local ROUND_COLORS: { [string]: Color3 } = {
 	["Fake Brain"] = COLORS.Red, ["Chaos Draw"] = Color3.fromRGB(120, 200, 255), ["SYNC RUSH"] = COLORS.Pink,
 }
 
+function MatchUI.roundMesh(name: string): string?
+	return ROUND_MESHES[name]
+end
+
 local render: (State) -> ()
 
 ---------------------------------------------------------------- SHARED PIECES
@@ -496,7 +500,7 @@ screens.twist = function(now)
 	local frame = makePanel(580, 250, "middle")
 	frame.BackgroundColor3 = COLORS.Pink
 	Scenery.portrait(frame, "Brainy", { Size = UDim2.fromOffset(130, 150), Position = UDim2.fromOffset(-50, -56), ZIndex = 5 })
-	text({ Text = "TWIST TIME!", TextColor3 = COLORS.Yellow, Size = UDim2.fromOffset(548, 50), Position = UDim2.fromOffset(16, 14), Parent = frame }, 46, true)
+	text({ Text = if data.by then `{data.by}'s TWIST!` else "TWIST TIME!", TextColor3 = COLORS.Yellow, Size = UDim2.fromOffset(548, 50), Position = UDim2.fromOffset(16, 14), Parent = frame }, 46, true)
 	local spinner = text({ Text = "", Size = UDim2.fromOffset(548, 90), Position = UDim2.fromOffset(16, 72), Parent = frame }, 60, true)
 	local detail = text({ Text = "", Size = UDim2.fromOffset(548, 54), Position = UDim2.fromOffset(16, 176), Parent = frame }, 28, true)
 	local mine = token
@@ -810,6 +814,9 @@ function MatchUI.onState(now: State)
 		for _, name in ROUND_MESHES do
 			Meshes.request(name, true)
 		end
+		for _, name in { "Coin", "Donut" } do
+			Meshes.request(name) -- used by win effects
+		end
 	end
 	if now.kind == "lobby" then
 		clearPanel()
@@ -856,7 +863,43 @@ end
 
 function MatchUI.emote(index: number)
 	Net.get("Emote"):FireServer(index)
-	Fx.dance(Config.Emotes[index].anim)
+	local emote = Config.emote(index)
+	if emote then
+		Fx.dance(emote.anim)
+	end
+end
+
+-- Eight emotes at a time. Emote Pack owners get a button that flips to the next page.
+local pages, page = 1, 0
+local function drawEmotes()
+	for _, child in emoteBar:GetChildren() do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+	for place = 1, 8 do
+		local index = page * 8 + place
+		local emote = Config.emote(index)
+		if emote then
+			button({ BackgroundColor3 = COLORS.PanelLight, Size = UDim2.fromOffset(56, 52), LayoutOrder = place, Parent = emoteBar }, emote.icon, 32, function()
+				MatchUI.emote(index)
+			end)
+		end
+	end
+	if pages > 1 then
+		button({ BackgroundColor3 = COLORS.Pink, Size = UDim2.fromOffset(56, 52), LayoutOrder = 9, Parent = emoteBar }, "➡️", 28, function()
+			page = (page + 1) % pages
+			drawEmotes()
+		end)
+	end
+end
+
+function MatchUI.onProfile(data: any)
+	local count = if data.passes.EmotePack then math.ceil((#Config.Emotes + #Config.PackEmotes) / 8) else 1
+	if count ~= pages then
+		pages, page = count, 0
+		drawEmotes()
+	end
 end
 
 function MatchUI.init()
@@ -875,16 +918,12 @@ function MatchUI.init()
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -4),
-		Size = UDim2.fromOffset(520, 54),
+		Size = UDim2.fromOffset(580, 54),
 		Visible = false,
 		Parent = layer,
 	})
 	Kit.list(emoteBar, Enum.FillDirection.Horizontal, 8)
-	for index, emote in Config.Emotes do
-		button({ BackgroundColor3 = COLORS.PanelLight, Size = UDim2.fromOffset(56, 52), LayoutOrder = index, Parent = emoteBar }, emote.icon, 32, function()
-			MatchUI.emote(index)
-		end)
-	end
+	drawEmotes()
 	-- Two taps to leave, so nobody quits by accident.
 	local armed = false
 	local leave: TextButton
@@ -907,7 +946,9 @@ function MatchUI.init()
 	UserInputService.InputBegan:Connect(function(input, processed)
 		local index = table.find(keys, input.KeyCode)
 		if index and not processed and layer.Visible and emoteBar.Visible then
-			MatchUI.emote(index)
+			if Config.emote(page * 8 + index) then
+				MatchUI.emote(page * 8 + index)
+			end
 		end
 	end)
 	RunService.Heartbeat:Connect(everyFrame)

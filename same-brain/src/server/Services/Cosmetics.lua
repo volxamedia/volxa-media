@@ -2,11 +2,10 @@
 --[[ Cosmetics  (ModuleScript, server): name tags, name colors and trails on characters. ]]
 
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Config = require(ReplicatedStorage:WaitForChild("SameBrain"):WaitForChild("Config"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 
 local Cosmetics = {}
+local GOLD = Color3.fromRGB(255, 205, 50)
 
 function Cosmetics.nameTag(model: Model, name: string, subtitle: string, color: Color3)
 	local head = model:FindFirstChild("Head")
@@ -89,13 +88,14 @@ function Cosmetics.refresh(player: Player)
 	if not character or not data then
 		return
 	end
-	local nameItem = Config.getItem(data.equipped.NameColor or "")
-	local trailItem = Config.getItem(data.equipped.Trail or "")
+	local nameItem = DataService.equipped(player, "NameColor")
+	local trailItem = DataService.equipped(player, "Trail")
+	local vip = DataService.hasPass(player, "VIP")
 	Cosmetics.nameTag(
 		character,
-		player.DisplayName,
-		"Level " .. DataService.getLevel(player),
-		if nameItem then nameItem.colors[1] else Color3.new(1, 1, 1)
+		if vip then "⭐ " .. player.DisplayName else player.DisplayName,
+		(if vip then "VIP  •  Level " else "Level ") .. DataService.getLevel(player),
+		if nameItem then nameItem.colors[1] elseif vip then GOLD else Color3.new(1, 1, 1)
 	)
 	Cosmetics.trail(character, if trailItem then trailItem.colors else nil)
 end
@@ -120,7 +120,7 @@ function Cosmetics.init()
 	DataService.Changed.Event:Connect(function(player: Player)
 		local data = DataService.get(player)
 		if data then
-			local look = `{data.equipped.NameColor}|{data.equipped.Trail}|{DataService.getLevel(player)}`
+			local look = `{data.equipped.NameColor}|{data.equipped.Trail}|{DataService.getLevel(player)}|{DataService.hasPass(player, "VIP")}`
 			if last[player] ~= look then
 				last[player] = look
 				Cosmetics.refresh(player)

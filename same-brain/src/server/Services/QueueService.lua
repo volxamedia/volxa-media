@@ -11,12 +11,15 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("SameBrain")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
+local Monetization = require(Shared:WaitForChild("MonetizationConfig"))
 local Lobby = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("Lobby"))
+local DataService = require(script.Parent:WaitForChild("DataService"))
 local MatchService = require(script.Parent:WaitForChild("MatchService"))
+local RoundService = require(script.Parent:WaitForChild("RoundService"))
 
 local QueueService = {}
 
-type Slot = { members: { Player }, endsAt: number? }
+type Slot = { members: { Player }, endsAt: number?, pick: { player: Player, id: string }? }
 type Room = { code: string, host: Player, members: { Player } }
 
 local C = Config.Queue
@@ -63,7 +66,7 @@ local function broadcast()
 	for index, slot in slots do
 		local busy = MatchService.isBusy(index)
 		local count = #slot.members
-		public[index] = { count = count, busy = busy, endsAt = slot.endsAt }
+		public[index] = { count = count, busy = busy, endsAt = slot.endsAt, pickedBy = slot.pick and slot.pick.player.DisplayName }
 		local portal = portals[index]
 		if portal then
 			local status = "Walk in to play!"
@@ -95,14 +98,14 @@ local function broadcast()
 		-- Only send when something this player can see has changed.
 		local key = `{slotIndex}|{MatchService.getMatch(player) ~= nil}`
 		for _, slot in public do
-			key ..= `|{slot.count},{slot.busy},{slot.endsAt}`
+			key ..= `|{slot.count},{slot.busy},{slot.endsAt},{slot.pickedBy}`
 		end
 		if roomData then
 			key ..= `|{roomData.code},{roomData.isHost},{table.concat(roomData.members, ",")}`
 		end
 		if lastSent[player] ~= key then
 			lastSent[player] = key
-			Net.get("LobbyState"):FireClient(player, { slots = public, slot = slotIndex, room = roomData, inMatch = MatchService.getMatch(player) ~= nil })
+			Net.get("LobbyState"):FireClient(player, { slots = public, slot = slotIndex, room = roomData, rounds = RoundService.choices(), inMatch = MatchService.getMatch(player) ~= nil })
 		end
 	end
 end
@@ -114,6 +117,10 @@ local function leaveSlot(player: Player)
 		local at = table.find(slot.members, player)
 		if at then
 			table.remove(slot.members, at)
+			local pick = slot.pick
+			if pick and pick.player == player then
+				slot.pick = nil -- it was only reserved, so the token was never spent
+			end
 		end
 	end
 end
@@ -172,7 +179,7 @@ function QueueService.quickPlay(player: Player)
 	end
 end
 
-local function launch(index: number, members: { Player }, bots: number)
+local function launch(index: number, members: { Player }, bots: number, pick: { player: Player, id: string }?)
 	MatchService.start(index, members, bots, function(stranded)
 		for _, player in stranded do
 			if player.Parent == Players and not roomOf(player) then
@@ -180,7 +187,7 @@ local function launch(index: number, members: { Player }, bots: number)
 				QueueService.quickPlay(player)
 			end
 		end
-	end)
+	end, pick)
 end
 
 local function tickSlot(index: number, slot: Slot)
@@ -193,6 +200,7 @@ local function tickSlot(index: number, slot: Slot)
 	local total = if humans > 0 then humans + botFill(humans) else 0
 	if total < C.MinPlayers then
 		slot.endsAt = nil
+		slot.pick = nil
 		return
 	end
 	if not slot.endsAt then
@@ -202,11 +210,33 @@ local function tickSlot(index: number, slot: Slot)
 		slot.endsAt = math.min(slot.endsAt :: number, now + C.FullCountdown)
 	end
 	if now >= (slot.endsAt :: number) then
-		local members = slot.members
+		local members, pick = slot.members, slot.pick
 		slot.members = {}
 		slot.endsAt = nil
-		launch(index, members, botFill(#members))
+		slot.pick = nil
+		launch(index, members, botFill(#members), pick)
 	end
+end
+
+-- "Pick the first round" during the countdown. Reserved here, paid for when the match starts.
+function QueueService.pickRound(player: Player, id: string): (boolean, string?)
+	local index = slotOf(player)
+	local slot = if index then slots[index] else nil
+	local module = RoundService.modules[id]
+	if not slot or not slot.endsAt or workspace:GetServerTimeNow() >= slot.endsAt then
+		return false, "Too late for that one! You keep your token."
+	elseif not module then
+		return false, "That round can't be picked."
+	elseif slot.pick then
+		return false, `{slot.pick.player.DisplayName} picked first! You keep your token.`
+	elseif Monetization.MaxRoundPicks < 1 or DataService.tokens(player, "RoundPick") < 1 then
+		return false, "You need a Round Pick token."
+	end
+	slot.pick = { player = player, id = id }
+	for _, member in slot.members do
+		Net.get("Fx"):FireClient(member, "picked", { name = player.DisplayName, icon = module.icon, label = module.name, id = id })
+	end
+	return true, nil
 end
 
 ---------------------------------------------------------------- PRIVATE ROOMS
@@ -294,7 +324,7 @@ end
 function QueueService.init(lobby: Lobby.Lobby)
 	portals = lobby.portals
 	for index = 1, Config.Arenas do
-		slots[index] = { members = {}, endsAt = nil }
+		slots[index] = { members = {}, endsAt = nil, pick = nil }
 	end
 	local touchedAt: { [Player]: number } = {}
 	for index, portal in portals do

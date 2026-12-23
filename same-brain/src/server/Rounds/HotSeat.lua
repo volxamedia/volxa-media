@@ -6,7 +6,7 @@ local Config = require(ReplicatedStorage:WaitForChild("SameBrain"):WaitForChild(
 local Server = script.Parent.Parent
 local Match = require(Server:WaitForChild("Services"):WaitForChild("Match"))
 local Characters = require(Server.Services:WaitForChild("Characters"))
-local Build = require(Server:WaitForChild("World"):WaitForChild("Build"))
+local DataService = require(Server.Services:WaitForChild("DataService"))
 local Props = require(Server.World:WaitForChild("Props"))
 
 local C = Config.Rounds.HotSeat
@@ -17,13 +17,23 @@ function Round.maxTime(players: number): number
 end
 
 function Round.estimate(players: number): number
-	return players * (C.PickTime * 0.8 + C.RevealTime + 1)
+	return players * (C.PickTime * 0.4 + C.RevealTime + 1)
 end
 
-local function buildThrone(match: Match.Match): Seat
+-- Whoever owns throne skins gets their own throne on their turn. It only changes how the seat looks.
+local function dressThrone(match: Match.Match, star: Match.Participant, old: Model?): Model
+	local skin = if star.player then DataService.equipped(star.player, "Throne") else nil
+	local mesh = skin and skin.mesh or "Throne"
+	if old and old.Name == mesh then
+		return old
+	elseif old then
+		old:Destroy()
+	end
+	return Props.place(match.arena.props, mesh, match.arena.throne * CFrame.Angles(0, math.pi, 0), 1, { solid = true })
+end
+
+local function buildSeat(match: Match.Match): Seat
 	local cf = match.arena.throne
-	local model = Build.model(match.arena.props, "Throne")
-	Props.place(model, "Throne", cf * CFrame.Angles(0, math.pi, 0), 1, { solid = true })
 	local seat = Instance.new("Seat")
 	seat.Anchored = true
 	seat.Size = Vector3.new(4.4, 1.2, 4)
@@ -32,14 +42,15 @@ local function buildThrone(match: Match.Match): Seat
 	seat.Transparency = 1 -- the throne model already has a cushion
 	seat.TopSurface = Enum.SurfaceType.Smooth
 	seat.CanTouch = false -- only the server decides who sits here
-	seat.Parent = model
+	seat.Parent = match.arena.props
 	return seat
 end
 
 function Round.run(match: Match.Match)
 	match:toSpots()
 	match:cameraTo("Throne")
-	local seat = buildThrone(match)
+	local seat = buildSeat(match)
+	local throne: Model? = nil
 	local order = match:active()
 	match.rng:Shuffle(order)
 	for turn, star in order do
@@ -50,6 +61,7 @@ function Round.run(match: Match.Match)
 		local question = card[1]
 		local options = { table.unpack(card, 2, 5) }
 		match:toSpots()
+		throne = dressThrone(match, star, throne)
 		star.spot = seat.CFrame
 		Characters.sit(match:model(star), seat)
 		match:screen(star.name .. "\n" .. question)

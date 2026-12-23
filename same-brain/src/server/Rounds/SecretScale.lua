@@ -19,7 +19,7 @@ function Round.maxTime(players: number): number
 end
 
 function Round.estimate(players: number): number
-	return C.ClueTime * 0.7 * perPlayer(players) + C.OrderTime * 0.75 + C.RevealTime
+	return C.ClueTime * 0.6 * perPlayer(players) + C.OrderTime * 0.75 + C.RevealTime
 end
 
 -- Random numbers from 1 to 100 that are never too close together.

@@ -12,6 +12,7 @@ With [Rojo](https://rojo.space) 7: `rojo build -o SameBrain.rbxl` rebuilds the p
 
 - `src/server/Content.lua`: every prompt, question, word pair and phrase.
 - `src/shared/Config.lua`: every timer, score, price, sound and the Studio test mode.
+- `src/shared/MonetizationConfig.lua`: Robux product and pass IDs, and the pick, vote, party and crown rules.
 
 ## Scripts
 
@@ -20,18 +21,18 @@ Script names in Studio are the file names without the extension.
 
 | Files | Location in Studio |
 | --- | --- |
-| `src/shared/` Config, Net, Janitor | ReplicatedStorage > SameBrain |
-| `src/shared/Meshes/` 43 generated model files | SameBrain > Meshes |
+| `src/shared/` Config, MonetizationConfig, Net, Janitor | ReplicatedStorage > SameBrain |
+| `src/shared/Meshes/` 49 generated model files | SameBrain > Meshes |
 | `src/server/` Main (Script), Content | ServerScriptService > SameBrainServer |
-| `src/server/Services/` Guard, ContentDeck, TextFilterService, DataService, Characters, Cosmetics, Match, RoundService, MatchService, QueueService | SameBrainServer > Services |
+| `src/server/Services/` Guard, ContentDeck, TextFilterService, DataService, Characters, Cosmetics, Match, RoundService, MatchService, QueueService, PickService, StoreService | SameBrainServer > Services |
 | `src/server/Rounds/` BrainMatch, HotSeat, FloorFlip, SecretScale, FakeBrain, ChaosDraw, SyncRush | SameBrainServer > Rounds |
 | `src/server/World/` Build, Props, Lobby, Arena | SameBrainServer > World |
 | `src/client/` Main (LocalScript) | StarterPlayer > StarterPlayerScripts > SameBrainClient |
-| `src/client/Controllers/` Kit, Fx, Meshes, Scenery, Toasts, MatchUI, LobbyUI | SameBrainClient > Controllers |
+| `src/client/Controllers/` Kit, Fx, Meshes, Scenery, Toasts, MatchUI, LobbyUI, StoreUI | SameBrainClient > Controllers |
 
 ## Blender models
 
-The 43 models are scripted in `blender/models.py`. `blender/SameBrainProps.blend` is the editable scene.
+The 49 models are scripted in `blender/models.py`. `blender/SameBrainProps.blend` is the editable scene.
 
 The server places each prop as a few simple solid parts. Each player's game then swaps in the detailed model and animates it. If models can't load, the simple parts stay and the game still plays.
 
@@ -44,6 +45,18 @@ To change a model, edit `blender/models.py`, then run `pip install bpy numpy fon
 Set `Config.BlenderMeshes = false` to use simple parts only.
 
 The logo lettering uses Fredoka One (SIL Open Font License, see `blender/font-LICENSE.txt`).
+
+## Robux shop
+
+Create each Developer Product and Game Pass in Creator Hub, then paste its ID into `MonetizationConfig.lua`. An item whose ID is 0 is hidden in the live game. Prices shown to players come from Roblox, so change them in Creator Hub.
+
+- `StoreService` owns the only `ProcessReceipt` callback. `DataService.grantPurchase` saves the PurchaseId and the reward in one `UpdateAsync`.
+- Saves add this server's changes to whatever is stored, so an old save can't erase a purchase or bring back a spent token.
+- An accepted pick only reserves a token. It is spent when that round or twist starts.
+- Paid picks: before rounds 1, 2, 4 and 5. Round 3 is always the free vote. Private rooms have no countdown, so no first-round pick there.
+- The Comeback twist can't be bought, because it multiplies one player's score.
+- In Studio, buy buttons open a free "Test buy" window. With Studio API access on, test coins and tokens save to real data. Test passes never save.
+- Set `FakePurchasesInStudio = false` to try Roblox's own purchase window in Studio.
 
 ## Settings outside the code
 

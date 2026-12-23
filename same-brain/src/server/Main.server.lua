@@ -17,6 +17,7 @@ local DataService = require(Services:WaitForChild("DataService"))
 local Guard = require(Services:WaitForChild("Guard"))
 local MatchService = require(Services:WaitForChild("MatchService"))
 local QueueService = require(Services:WaitForChild("QueueService"))
+local StoreService = require(Services:WaitForChild("StoreService"))
 local Lobby = require(Server:WaitForChild("World"):WaitForChild("Lobby"))
 
 local lobby = Lobby.build()
@@ -29,6 +30,8 @@ DataService.init(function(top)
 		row.Text = if entry then `  {index}. {entry.name}  -  {entry.wins} wins` else ""
 	end
 end)
+
+StoreService.init(lobby)
 
 ---------------------------------------------------------------- REMOTES (all rate limited by Guard)
 
@@ -47,7 +50,9 @@ Guard.listen("Submit", 5, 8, function(player, phaseId, value)
 end)
 
 Guard.listen("Emote", 4, 8, function(player, index)
-	if not Guard.isInt(index, 1, #Config.Emotes) then
+	if not Guard.isInt(index, 1, #Config.Emotes + #Config.PackEmotes) then
+		return
+	elseif index > #Config.Emotes and not DataService.hasPass(player, "EmotePack") then
 		return
 	end
 	local payload = { id = tostring(player.UserId), emote = index }
@@ -76,6 +81,10 @@ Guard.listen("Shop", 2, 4, function(player, action, id)
 		return
 	end
 	Net.get("Toast"):FireClient(player, message, if ok then "coin" else "bad")
+end)
+
+Guard.listen("Store", 3, 6, function(player, action, value)
+	StoreService.handle(player, action, value)
 end)
 
 ---------------------------------------------------------------- LOBBY CARETAKING

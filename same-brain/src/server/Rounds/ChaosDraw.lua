@@ -13,7 +13,7 @@ function Round.maxTime(_players: number): number
 end
 
 function Round.estimate(_players: number): number
-	return C.Phrases * (C.PickTime * 0.8 + C.RevealTime)
+	return C.Phrases * (C.PickTime * 0.5 + C.RevealTime)
 end
 
 function Round.shared(a: { number }, b: { number }): number

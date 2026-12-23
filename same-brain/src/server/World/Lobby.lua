@@ -16,6 +16,8 @@ export type Lobby = {
 	boardRows: { TextLabel },
 	finish: BasePart,
 	killY: number,
+	crownScreen: { part: BasePart, label: TextLabel, crownAt: CFrame },
+	vip: { door: BasePart, inside: CFrame, radius: number },
 }
 
 local rgb = Color3.fromRGB
@@ -183,6 +185,53 @@ local function cloudNine(parent: Instance, center: CFrame): Vector3
 	return (cf * CFrame.new(0, 3, 6)).Position
 end
 
+-- The big screen floating beside the logo. Balloons hold it up; the crown lands on top.
+local function crownScreen(parent: Instance, center: CFrame): any
+	local spot = (center * CFrame.new(60, 43, -58)).Position
+	local cf = CFrame.lookAt(spot, Vector3.new(0, spot.Y, 34))
+	local model = Build.model(parent, "CrownScreen")
+	Build.part(model, Vector3.new(40, 16, 1.6), cf * CFrame.new(0, 0, 0.8), YELLOW)
+	local face = Build.part(model, Vector3.new(37, 13, 0.8), cf * CFrame.new(0, 0, -0.3), rgb(45, 28, 95))
+	for _, side in { -1, 1 } do
+		Props.place(model, "Balloon", cf * CFrame.new(side * 27, -4, 0), 1.2, { anim = "bob" })
+		Build.part(model, Vector3.new(9, 0.7, 0.7), cf * CFrame.new(side * 23, -2, 0.8), WHITE)
+	end
+	local label = Build.sign(face, Enum.NormalId.Front, "SAME BRAIN\nThink alike!", YELLOW)
+	return { part = face, label = label, crownAt = cf * CFrame.new(0, 9, 0) }
+end
+
+-- A sky island only VIPs can enter. The server checks the pass at the door and again on the island.
+local function vipLounge(parent: Instance, center: CFrame): any
+	local model = Build.model(parent, "VipLounge")
+	local gold = rgb(255, 200, 50)
+	local pad = center * CFrame.new(71, 0, 9)
+	Build.disc(model, 5, 1, pad * CFrame.new(0, 0.7, 0), gold)
+	local door = Build.disc(model, 4, 0.5, pad * CFrame.new(0, 1, 0), rgb(255, 240, 160), { Material = Enum.Material.Neon, Name = "VipDoor" })
+	Props.place(model, "Star", pad * CFrame.new(0, 9, 0), 1.6, { anim = "spin" })
+	Props.sparkles(door, gold, 14, 8, 1)
+	Build.floating(door, 13, 3, 6, "VIP LOUNGE", gold)
+
+	local cf = center * CFrame.new(128, 34, -8) * CFrame.Angles(0, math.rad(90), 0)
+	Build.disc(model, 26, 3, cf, rgb(140, 228, 110))
+	Props.island(model, cf * CFrame.new(0, 0.05, 0), 27)
+	Build.disc(model, 19, 0.5, cf * CFrame.new(0, 0.3, 0), gold)
+	Build.disc(model, 17.5, 0.5, cf * CFrame.new(0, 0.4, 0), rgb(130, 60, 190))
+	local face = CFrame.Angles(0, math.pi, 0)
+	for index, mesh in { "ThroneCandy", "ThroneDuck", "ThroneIce" } do
+		local x = (index - 2) * 14
+		Props.place(model, mesh, cf * CFrame.new(x, 0.3, -11 + math.abs(x) * 0.35) * CFrame.Angles(0, math.pi - x * 0.035, 0), 0.75, { solid = true })
+	end
+	for _, side in { -1, 1 } do
+		Props.place(model, "Speaker", cf * CFrame.new(side * 20, 0, 3) * face * CFrame.Angles(0, side * 0.7, 0), 1.1, { solid = true, anim = "hop" })
+		Props.place(model, "Lamp", cf * CFrame.new(side * 14, 0.3, 11), 1)
+		Props.place(model, "Mushroom", cf * CFrame.new(side * 9, 0, 19), 0.8, { solid = true, toy = "bounce" })
+	end
+	local sign = Build.part(model, Vector3.one, cf * CFrame.new(0, 21, -12), WHITE, { Transparency = 1, CanCollide = false })
+	Build.floating(sign, 26, 5, 0, "⭐ VIP LOUNGE ⭐", gold)
+	Props.sparkles(sign, gold, 14, 14, 1.6)
+	return { door = door, inside = cf * CFrame.new(0, 3, 4), radius = 34 }
+end
+
 local function decorate(parent: Instance, center: CFrame)
 	local function at(x: number, z: number, turn: number?): CFrame
 		return center * CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(turn or 0), 0)
@@ -285,7 +334,15 @@ function Lobby.build(): Lobby
 
 	decorate(folder, center)
 
-	return { spawnFrame = spawnFrame * CFrame.new(0, 0.5, 0), portals = portalList, boardRows = rows, finish = finish, killY = HEIGHT - 45 }
+	return {
+		crownScreen = crownScreen(folder, center),
+		vip = vipLounge(folder, center),
+		spawnFrame = spawnFrame * CFrame.new(0, 0.5, 0),
+		portals = portalList,
+		boardRows = rows,
+		finish = finish,
+		killY = HEIGHT - 45,
+	}
 end
 
 return Lobby

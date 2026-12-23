@@ -85,7 +85,10 @@ type Fields = {
 	effects: { (Model) -> () -> () },
 	undo: { [string]: { () -> () } },
 	camera: Arena.Shot?,
+	showing: string?, -- the results screen everybody is looking at right now
 	startedAt: number,
+	firstPick: { player: Player, id: string }?, -- round 1, picked during the lobby countdown
+	paid: { rounds: number, twists: number, by: { [number]: boolean } }, -- paid picks used this match
 }
 export type Match = typeof(setmetatable({} :: Fields, Match))
 
@@ -107,7 +110,10 @@ function Match.new(arena: Arena.Arena, deck: ContentDeck.ContentDeck, players: {
 		effects = {},
 		undo = {},
 		camera = nil,
+		showing = nil,
 		startedAt = os.clock(),
+		firstPick = nil,
+		paid = { rounds = 0, twists = 0, by = {} },
 	} :: Fields, Match)
 	local function add(id: string, name: string, player: Player?): Participant
 		local slot = #self.players + 1
@@ -274,7 +280,9 @@ function Match.show(self: Match, kind: string, data: any, seconds: number)
 			})
 		end
 	end
+	self.showing = kind
 	self:wait(seconds)
+	self.showing = nil
 end
 
 export type RevealRow = {
@@ -393,7 +401,7 @@ function Match.collect(self: Match, spec: CollectSpec): ({ [string]: any }, bool
 				canAnswer = phase.allowed[p.id] == true,
 			})
 		elseif phase.allowed[p.id] then
-			task.delay(seconds * self.rng:NextNumber(0.25, 0.7), function()
+			task.delay(math.min(seconds, 16) * self.rng:NextNumber(0.25, 0.7), function()
 				if self.phase == phase and phase.open then
 					accept(self, phase, p, spec.bot(p))
 				end
@@ -534,6 +542,7 @@ end
 -- Resets everything a round may have changed.
 function Match.cleanRound(self: Match)
 	self.phase = nil
+	self.showing = nil
 	self.janitor:clean()
 	self.arena.props:ClearAllChildren()
 	self.effects = {}

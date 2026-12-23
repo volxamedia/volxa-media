@@ -483,6 +483,115 @@ def Throne(s):  # seat top at 4.8, sitter faces -Y
         s.ball(CYAN if i % 2 else HOT, (math.cos(a) * 1.9, 2.4 + math.sin(a) * 1.9, 16.6), 0.33, 8, ao=0)
 
 
+def _dais(s, low, high, trim, carpet):  # the round step under every throne
+    s.lathe(low, [(8.6, 0), (8.6, 0.9), (8.0, 1.4)], seg=30, top=high)
+    s.lathe(trim, [(7.0, 1.3), (7.0, 2.2), (6.4, 2.7), (0, 2.75)], seg=30, top=mix(trim, WHITE, 0.35))
+    s.lathe(carpet, [(5.6, 2.7), (5.4, 3.0), (0, 3.05)], seg=26, top=mix(carpet, WHITE, 0.25))
+
+
+@model()
+def Crown(s):
+    s.lathe(GOLD, [(5.0, 0), (5.3, 0.3), (5.3, 2.4), (5.0, 2.7), (4.5, 2.7), (4.5, 0)], seg=32, top=YELLOW, sharp=30)
+    s.lathe(rgb(200, 40, 85), [(4.4, 0.4), (4.7, 3.2), (3.6, 5.4), (0, 6.4)], seg=20, top=rgb(255, 95, 130))
+    for i in range(8):
+        a = i / 8 * math.tau - math.pi / 2
+        c, d = math.cos(a), math.sin(a)
+        tall = 5.4 if i % 2 == 0 else 3.9
+        s.rod(GOLD, 1.75, tall, (c * 4.6, d * 4.6, 2.2), 4, r2=0.12, top=rgb(255, 238, 120), rot=(0, 0, math.degrees(a)), size=(0.45, 1, 1))
+        s.ball(CYAN if i % 2 else HOT, (c * 4.65, d * 4.65, 2.4 + tall), 0.72, 10, ao=0)
+        s.ball(HOT if i % 2 else CYAN, (c * 5.35, d * 5.35, 1.35), (0.62, 0.62, 0.75), 10, ao=0.1)
+
+
+@model()
+def ThroneDuck(s):
+    _dais(s, rgb(60, 150, 240), rgb(130, 210, 255), WHITE, CYAN)
+    yellow, light = rgb(250, 190, 40), rgb(255, 235, 110)
+    s.blob(yellow, [(0, 0.4, 4.0, 4.3, 4.6, 1.5), (0, 3.4, 6.2, 3.3, 1.7, 3.6), (0, 3.3, 11.2, 3.0, 2.7, 2.7), (0, 4.6, 5.0, 2.0, 2.4, 1.6), (0, 6.2, 6.0, 0.9, 1.2, 0.9)], 0.35, 1100, top=light)
+    s.box(rgb(255, 145, 50), (0, -0.4, 4.6), (4.6, 4.4, 0.7), 0.3, top=rgb(255, 185, 90))
+    for side in (-1, 1):
+        s.ball(yellow, (side * 3.7, 0.2, 5.6), (0.9, 2.7, 1.5), 14, top=light)
+        s.ball(WHITE, (side * 1.15, 0.85, 12.0), (0.72, 0.4, 0.95), 12, ao=0)
+        s.ball(INK, (side * 1.05, 0.5, 12.0), (0.36, 0.2, 0.5), 9, ao=0)
+        s.ball(PINK, (side * 1.95, 1.15, 10.9), (0.5, 0.25, 0.32), 8, ao=0)
+    s.ball(ORANGE, (0, 0.2, 10.75), (1.5, 1.3, 0.42), 14, top=rgb(255, 175, 80), ao=0.2)
+    s.ball(rgb(235, 110, 40), (0, 0.4, 10.3), (1.1, 1.0, 0.32), 12, ao=0.2)
+
+
+@model()
+def ThroneCandy(s):
+    _dais(s, HOT, PINK, WHITE, CYAN)
+    s.box(PINK, (0, 0, 3.7), (6.4, 5.2, 1.6), 0.5, top=rgb(255, 205, 225))
+    s.box(CYAN, (0, -0.1, 4.5), (4.7, 4.5, 0.9), 0.4, top=WHITE)
+
+    def spiral(p, _):
+        r = math.hypot(p.x, p.y)
+        return HOT if (math.atan2(p.y, p.x) / math.tau * 6 + r * 1.1) % 2 < 1 else WHITE
+    s.box(PINK, (0, 2.7, 6.6), (5.2, 1.0, 5.0), 0.4, top=rgb(255, 205, 225))
+    rim = [(r, 0.55) for r in np.linspace(3.5, 0.3, 9)] + [(0, 0.55)]
+    s.lathe(HOT, [(0, -0.55), (3.5, -0.55), (3.75, 0)] + rim, (0, 2.4, 11.2), 36, rot=(90, 0, 0), paint=spiral, sharp=40)
+    for side in (-1, 1):
+        for i in range(7):
+            s.rod(HOT if i % 2 else WHITE, 0.55, 0.95, (side * 3.3, 2.6, 3 + i * 0.95), 12, ao=0.4)
+        s.ball(YELLOW, (side * 3.3, 2.6, 10.2), 0.95, 12, top=WHITE)
+        s.box(HOT, (side * 3.1, -0.2, 6.3), (1.1, 4.4, 1.0), 0.45, top=PINK)
+        s.ball((GREEN, YELLOW)[side > 0], (side * 3.1, -2.5, 6.5), 0.85, 12, top=WHITE)
+        s.ball((YELLOW, CYAN)[side > 0], (side * 5.2, -4.0, 3.3), (1.0, 1.0, 0.8), 12, top=WHITE)
+
+
+@model()
+def ThroneIce(s):
+    deep, pale = rgb(60, 130, 230), rgb(215, 248, 255)
+    _dais(s, rgb(110, 170, 240), WHITE, pale, rgb(120, 200, 255))
+    s.box(rgb(110, 190, 250), (0, 0, 3.7), (6.4, 5.2, 1.6), 0.3, seg=1, top=pale, flat=True)
+    s.box(WHITE, (0, -0.1, 4.5), (4.7, 4.5, 0.9), 0.4)
+    for x, h, w in ((0, 13.5, 1.9), (-2.0, 10.8, 1.5), (2.0, 11.4, 1.5), (-3.6, 7.6, 1.15), (3.6, 7.0, 1.15), (-4.9, 4.4, 0.8), (4.9, 4.8, 0.8)):
+        s.lathe(deep, [(w * 0.8, 0), (w, h * 0.72), (0, h)], (x, 2.9 + abs(x) * 0.1, 2.6), 6, top=pale, sharp=5, flat=True, rot=(0, x * 2.2, 15 * x))
+    for side in (-1, 1):
+        s.box(rgb(120, 200, 255), (side * 3.1, -0.2, 6.0), (1.1, 4.4, 1.0), 0.3, seg=1, top=WHITE, flat=True)
+        s.ball(WHITE, (side * 4.7, -3.7, 3.4), (1.5, 1.2, 0.8), 12, top=WHITE)
+        for k in range(3):
+            s.lathe(deep, [(0.55 - k * 0.1, 0), (0.5, 1.4 + k * 0.6), (0, 2.2 + k * 0.7)], (side * (5.4 + k * 0.5), -1.6 + k * 1.3, 2.4), 6, top=pale, sharp=5, flat=True, rot=(0, side * 14, 0))
+
+
+@model()
+def ThroneRocket(s):
+    _dais(s, PURPLE, rgb(170, 125, 250), rgb(190, 200, 225), rgb(70, 70, 120))
+    s.box(rgb(200, 210, 230), (0, 0, 3.7), (6.2, 5.2, 1.6), 0.5, top=WHITE)
+    s.box(BLUE, (0, -0.1, 4.5), (4.7, 4.5, 0.9), 0.4, top=CYAN)
+    s.lathe(rgb(215, 222, 240), [(2.3, 0), (3.1, 2.5), (3.2, 5.6), (2.6, 8.4)], (0, 3.4, 3.4), 24, top=WHITE)
+    s.lathe(RED, [(2.72, 0), (2.6, 0.5), (1.6, 2.7), (0, 4.0)], (0, 3.4, 11.7), 24, top=rgb(255, 125, 110))
+    s.ball(YELLOW, (0, 3.4, 15.8), 0.55, 10, ao=0)
+    s.ring(GOLD, 1.15, 0.28, (0, 0.45, 9.4), 20, 8, rot=(90, 0, 0))
+    s.ball(CYAN, (0, 0.55, 9.4), (1.1, 0.3, 1.1), 14, top=WHITE, ao=0)
+    for side in (-1, 1):
+        s.plate(RED, [(0, 0), (2.6, -1.3), (2.9, 1.2), (0, 5.0)] if side > 0 else [(0, 5.0), (-2.9, 1.2), (-2.6, -1.3), (0, 0)], 0.6, (side * 2.7, 3.4, 4.4), 0.12, top=rgb(255, 125, 110))
+        s.box(RED, (side * 3.1, -0.2, 6.0), (1.1, 4.4, 0.9), 0.4, top=rgb(255, 125, 110))
+        s.ball((GREEN, YELLOW)[side > 0], (side * 3.1, -1.9, 6.6), 0.45, 9, ao=0)
+        s.blob(ORANGE, [(side * 4.6, 3.0, 2.9, 1.0, 1.0, 0.9), (side * 5.3, 2.4, 2.6, 0.9, 0.9, 0.7), (side * 4.9, 3.9, 2.5, 0.8, 0.8, 0.7)], 0.3, 150, top=YELLOW, ao=0.1)
+
+
+@model()
+def ThroneCactus(s):
+    _dais(s, rgb(215, 150, 90), rgb(250, 210, 140), rgb(235, 185, 110), rgb(255, 145, 90))
+    green, light = rgb(40, 140, 80), rgb(120, 215, 110)
+    ribs = lambda a, z: 1 + 0.07 * math.cos(a * 10)
+    s.box(rgb(205, 110, 65), (0, 0, 3.7), (6.2, 5.2, 1.6), 0.5, top=rgb(245, 165, 100))
+    s.box(HOT, (0, -0.1, 4.5), (4.7, 4.5, 0.9), 0.4, top=PINK)
+    s.lathe(green, [(2.3, 0), (2.9, 2), (3.0, 7), (2.4, 9.6), (1.2, 10.9), (0, 11.2)], (0, 3.4, 2.9), 40, top=light, wave=ribs, sharp=50)
+    for side in (-1, 1):
+        s.tube(green, [(side * x, 3.2, z) for x, z in ((2.4, 6.6), (3.9, 6.6), (4.8, 7.2), (5.0, 8.4), (5.0, 10.2 + side * 0.7))], 0.95, 12, top=light)
+        s.ball(PINK, (side * 5.0, 3.2, 11.4 + side * 0.7), (0.7, 0.7, 0.45), 9, top=WHITE)
+        s.box(green, (side * 3.1, -0.2, 6.0), (1.1, 4.4, 1.0), 0.5, top=light)
+        s.ball(WHITE, (side * 1.0, 0.5, 10.6), (0.68, 0.34, 0.85), 12, ao=0)
+        s.ball(INK, (side * 0.9, 0.2, 10.6), (0.34, 0.18, 0.46), 9, ao=0)
+        s.ball(PINK, (side * 1.75, 0.65, 9.6), (0.42, 0.2, 0.28), 8, ao=0)
+    s.tube(INK, [(-0.6, 0.35, 9.5), (-0.3, 0.25, 9.2), (0.3, 0.25, 9.2), (0.6, 0.35, 9.5)], 0.13, 6, ao=0)
+    for i in range(7):
+        a = i / 7 * math.tau
+        s.ball(HOT, (math.cos(a) * 1.0, 3.4 + math.sin(a) * 1.0, 14.3), (0.75, 0.75, 0.35), 8, top=PINK)
+    s.ball(YELLOW, (0, 3.4, 14.6), 0.62, 10, ao=0)
+
+
 def _podium(s, height, color, top):
     s.box(color, (0, 0, (height - 0.3) / 2), (8, 8, height - 0.3), 0.2, top=top)
     s.box(WHITE, (0, 0, height - 0.35), (8.5, 8.5, 0.7), 0.3)

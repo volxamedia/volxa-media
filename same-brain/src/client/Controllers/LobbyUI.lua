@@ -1,5 +1,5 @@
 --!strict
---[[ LobbyUI  (ModuleScript, client): HUD, Quick Play, private rooms, shop and daily reward. ]]
+--[[ LobbyUI  (ModuleScript, client): HUD, Quick Play, private rooms and daily reward. ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +12,7 @@ local Kit = require(script.Parent:WaitForChild("Kit"))
 local Fx = require(script.Parent:WaitForChild("Fx"))
 local MatchUI = require(script.Parent:WaitForChild("MatchUI"))
 local Scenery = require(script.Parent:WaitForChild("Scenery"))
+local StoreUI = require(script.Parent:WaitForChild("StoreUI"))
 local Toasts = require(script.Parent:WaitForChild("Toasts"))
 
 local LobbyUI = {}
@@ -31,7 +32,6 @@ local emotes: Frame
 local banner: TextLabel? = nil
 local profile: any = nil
 local lobby: any = { slots = {} }
-local shopTab = "Trail"
 local dailyOffered = false
 
 local function send(action: string, value: any?)
@@ -112,54 +112,6 @@ local function openRooms()
 	end)
 	button({ BackgroundColor3 = COLORS.Green, Size = UDim2.fromOffset(208, 76), Position = UDim2.fromOffset(332, 200), Parent = frame }, "JOIN", 38, join)
 	Kit.focus(create)
-end
-
-local function openShop()
-	local frame = openModal("shop", "SHOP", 780, 440)
-	local coins = if profile then profile.coins else 0
-	text({ Text = `🪙 {coins}`, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(150, 34), Position = UDim2.fromOffset(64, 14), Parent = frame }, 28, true)
-	local tabs = { { "Trail", "Trails" }, { "NameColor", "Name colors" }, { "WinEffect", "Win effects" } }
-	for index, tab in tabs do
-		local size, position = Kit.grid(3, 3, index, 740, 50, 10)
-		button({ BackgroundColor3 = if shopTab == tab[1] then COLORS.Yellow else COLORS.PanelLight, Size = size, Position = UDim2.fromOffset(20 + position.X.Offset, 64), Parent = frame }, tab[2], 26, function()
-			shopTab = tab[1]
-			openShop()
-		end)
-	end
-	local items = {}
-	for _, item in Config.Shop do
-		if item.kind == shopTab then
-			table.insert(items, item)
-		end
-	end
-	local first: TextButton? = nil
-	for index, item in items do
-		local size, position = Kit.grid(6, 3, index, 740, 300, 10)
-		local card = box({ BackgroundColor3 = COLORS.Ink, Size = size, Position = UDim2.fromOffset(20 + position.X.Offset, 126 + position.Y.Offset), Parent = frame }, 16, 3)
-		local swatch = box({ BackgroundColor3 = COLORS.White, Size = UDim2.new(1, -20, 0, 34), Position = UDim2.fromOffset(10, 10), Parent = card }, 10, 2)
-		local points = {}
-		for at, color in item.colors do
-			table.insert(points, ColorSequenceKeypoint.new((at - 1) / math.max(1, #item.colors - 1), color))
-		end
-		if #points == 1 then
-			table.insert(points, ColorSequenceKeypoint.new(1, item.colors[1]))
-		end
-		new("UIGradient", { Color = ColorSequence.new(points), Parent = swatch })
-		text({ Text = item.name, Size = UDim2.new(1, -20, 0, 32), Position = UDim2.fromOffset(10, 48), Parent = card }, 24, true)
-		local owned = profile and profile.owned[item.id]
-		local worn = profile and profile.equipped[item.kind] == item.id
-		local caption, color = `🪙 {item.price}`, if coins >= item.price then COLORS.Green else COLORS.Gray
-		if worn then
-			caption, color = "Take off", COLORS.Orange
-		elseif owned then
-			caption, color = "Equip", COLORS.Blue
-		end
-		local buy = button({ BackgroundColor3 = color, Size = UDim2.new(1, -20, 0, 50), Position = UDim2.new(0, 10, 1, -58), Parent = card }, caption, 26, function()
-			Net.get("Shop"):FireServer(if owned then "equip" else "buy", item.id)
-		end)
-		first = first or buy
-	end
-	Kit.focus(first)
 end
 
 local function openDaily()
@@ -261,10 +213,31 @@ local function drawProfile()
 	levelLabel.Text = `Level {profile.level}  •  {profile.wins} wins`
 	Kit.tween(levelBar, 0.4, { Size = UDim2.fromScale(math.clamp(profile.xpAlpha, 0.03, 1), 1) })
 	Kit.recolor(dailyButton, if profile.canClaim then COLORS.Orange else COLORS.PanelLight)
-	if modalKind == "shop" then
-		openShop()
-	elseif modalKind == "daily" then
+	if modalKind == "daily" then
 		openDaily()
+	end
+end
+
+-- The 8 free emotes, plus the Emote Pack if it is owned.
+local emotesShown = 0
+local function drawEmotes(pack: boolean)
+	local count = #Config.Emotes + (if pack then #Config.PackEmotes else 0)
+	if count == emotesShown then
+		return
+	end
+	emotesShown = count
+	emotes:ClearAllChildren()
+	local columns = if pack then 4 else 2
+	local width, height = columns * 58, if pack then 290 else 232
+	emotes.Size = UDim2.fromOffset(width, height)
+	for index = 1, count do
+		local emote = Config.emote(index)
+		if emote then
+			local size, position = Kit.grid(count, columns, index, width, height, 6)
+			button({ BackgroundColor3 = COLORS.PanelLight, Size = size, Position = position, Parent = emotes }, emote.icon, 30, function()
+				MatchUI.emote(index)
+			end)
+		end
 	end
 end
 
@@ -292,7 +265,8 @@ end
 function LobbyUI.onProfile(data: any)
 	profile = data
 	drawProfile()
-	if data.canClaim and not dailyOffered and layer.Visible and modalKind == "" then
+	drawEmotes(data.passes.EmotePack == true)
+	if data.canClaim and not dailyOffered and layer.Visible and modalKind == "" and not StoreUI.isOpen() then
 		dailyOffered = true
 		openDaily()
 	end
@@ -338,7 +312,10 @@ function LobbyUI.init()
 	local track = box({ BackgroundColor3 = COLORS.Ink, Size = UDim2.fromOffset(186, 10), Position = UDim2.fromOffset(12, 57), Parent = hud }, 5, 0)
 	levelBar = box({ BackgroundColor3 = COLORS.Yellow, Size = UDim2.fromScale(0.03, 1), Parent = track }, 5, 0)
 
-	button({ BackgroundColor3 = COLORS.Blue, Size = UDim2.fromOffset(101, 54), Position = UDim2.fromOffset(6, 90), Parent = layer }, "Shop", 26, openShop)
+	button({ BackgroundColor3 = COLORS.Blue, Size = UDim2.fromOffset(101, 54), Position = UDim2.fromOffset(6, 90), Parent = layer }, "Shop", 26, function()
+		closeModal()
+		StoreUI.open()
+	end)
 	dailyButton = button({ BackgroundColor3 = COLORS.PanelLight, Size = UDim2.fromOffset(101, 54), Position = UDim2.fromOffset(115, 90), Parent = layer }, "Daily", 26, openDaily)
 
 	-- Top right: emotes and music.
@@ -354,12 +331,7 @@ function LobbyUI.init()
 		Visible = false,
 		Parent = layer,
 	})
-	for index, emote in Config.Emotes do
-		local size, position = Kit.grid(#Config.Emotes, 2, index, 116, 232, 6)
-		button({ BackgroundColor3 = COLORS.PanelLight, Size = size, Position = position, Parent = emotes }, emote.icon, 30, function()
-			MatchUI.emote(index)
-		end)
-	end
+	drawEmotes(false)
 	button({ BackgroundColor3 = COLORS.PanelLight, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -68, 0, 6), Size = UDim2.fromOffset(54, 52), Parent = layer }, "😂", 28, function()
 		emotes.Visible = not emotes.Visible
 	end)

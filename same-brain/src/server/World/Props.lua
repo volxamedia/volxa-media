@@ -18,6 +18,12 @@ local BLUE, RED, ORANGE, BROWN = rgb(70, 160, 250), rgb(240, 65, 75), rgb(255, 1
 
 -- Simple stand-ins: { shape, color, x, y, z, width, height, depth }. y is the centre.
 type Piece = { any }
+local function throne(base: Color3, step: Color3, chair: Color3, top: Piece): { Piece }
+	return {
+		{ "Disc", base, 0, 0.7, 0, 17.2, 1.4, 17.2 }, { "Disc", step, 0, 2, 0, 14, 1.4, 14 }, { "Box", chair, 0, 3.6, 0, 6, 1.4, 5 },
+		{ "Box", chair, 0, 8, 2.6, 5.6, 8, 1.4 }, { "Box", chair, -3.1, 5.4, -0.1, 1.2, 2.4, 4.6 }, { "Box", chair, 3.1, 5.4, -0.1, 1.2, 2.4, 4.6 }, top,
+	}
+end
 local SIMPLE: { [string]: { Piece } } = {
 	Brainy = { { "Ball", PINK, 0, 2.8, 0, 3.6 }, { "Disc", BLUE, 0, 0.5, 0, 2.4, 1, 2.4 } },
 	LinkedBrains = {
@@ -56,6 +62,12 @@ local SIMPLE: { [string]: { Piece } } = {
 		{ "Box", GOLD, 0, 8.4, 2.6, 6.8, 11, 1.4 }, { "Box", GOLD, -3.1, 5.4, -0.1, 1.2, 3, 4.6 }, { "Box", GOLD, 3.1, 5.4, -0.1, 1.2, 3, 4.6 },
 		{ "Box", GOLD, 0, 3.6, 0, 6, 1.4, 5 }, { "Ball", HOT, -3.6, 14, 2.6, 1.9 }, { "Ball", HOT, 3.6, 14, 2.6, 1.9 },
 	},
+	Crown = { { "Disc", GOLD, 0, 1.4, 0, 10.4, 2.8, 10.4 }, { "Ball", HOT, 0, 3, 0, 8 }, { "Box", GOLD, 0, 4.4, -4.6, 1.6, 5, 1 }, { "Box", GOLD, 0, 4.4, 4.6, 1.6, 5, 1 }, { "Box", GOLD, -4.6, 4.4, 0, 1, 5, 1.6 }, { "Box", GOLD, 4.6, 4.4, 0, 1, 5, 1.6 } },
+	ThroneDuck = throne(BLUE, WHITE, GOLD, { "Ball", GOLD, 0, 11.2, 3.3, 5.8 }),
+	ThroneCandy = throne(HOT, WHITE, PINK, { "Ball", HOT, 0, 11.2, 2.4, 7 }),
+	ThroneIce = throne(BLUE, WHITE, rgb(150, 220, 255), { "Box", rgb(200, 240, 255), 0, 12, 2.6, 3, 8, 2 }),
+	ThroneRocket = throne(PURPLE, rgb(200, 210, 230), WHITE, { "Ball", RED, 0, 12.6, 2.8, 5 }),
+	ThroneCactus = throne(ORANGE, rgb(250, 210, 140), LEAF, { "Ball", LEAF, 0, 12, 2.8, 5.4 }),
 	Podium1 = { { "Box", GOLD, 0, 3.5, 0, 8, 7, 8 } },
 	Podium2 = { { "Box", rgb(205, 215, 235), 0, 2.5, 0, 8, 5, 8 } },
 	Podium3 = { { "Box", rgb(230, 150, 90), 0, 1.75, 0, 8, 3.5, 8 } },

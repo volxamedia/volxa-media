@@ -12,6 +12,7 @@ local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage:WaitForChild("SameBrain"):WaitForChild("Config"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
+local Meshes = require(script.Parent:WaitForChild("Meshes"))
 
 local Fx = {}
 local new, tween = Kit.new, Kit.tween
@@ -30,7 +31,7 @@ local function setupSounds()
 				Name = "SB_" .. name,
 				SoundId = "rbxassetid://" .. string.format("%d", id),
 				Volume = if isMusic then 0 else Config.Volume.Effects,
-				Looped = isMusic,
+				Looped = name == "LobbyMusic",
 				Parent = SoundService,
 			})
 		end
@@ -50,18 +51,41 @@ function Fx.sound(name: string, speed: number?, volume: number?)
 	end
 end
 
-local currentMusic = ""
+-- Matches play a short list of tunes in turn, so no single loop gets on anyone's nerves.
+local PLAYLIST = { "MatchAMusic", "MatchBMusic" }
+local currentMusic, matchTrack = "", 1
+local partying = false
 Fx.musicOn = true
+
 function Fx.music(name: string)
 	currentMusic = name
-	for _, track in { "LobbyMusic", "MatchMusic" } do
-		local sound = sounds[track]
-		if sound then
-			local on = Fx.musicOn and track == name
+	local wanted = if name == "MatchMusic" then PLAYLIST[matchTrack] else name
+	if not sounds[wanted] and name == "MatchMusic" then
+		wanted = PLAYLIST[matchTrack % #PLAYLIST + 1]
+	end
+	for track, sound in sounds do
+		if track:match("Music$") then
+			local on = Fx.musicOn and track == wanted
 			if on and not sound.IsPlaying then
 				sound:Play()
 			end
-			tween(sound, 0.8, { Volume = if on then Config.Volume.Music else 0 })
+			local volume = if name == "MatchMusic" then Config.Volume.MatchMusic else Config.Volume.Music
+			sound.PlaybackSpeed = if partying then 1.18 else 1
+			tween(sound, 0.8, { Volume = if on then volume * (if partying then 2.2 else 1) else 0 })
+		end
+	end
+end
+
+local function setupPlaylist()
+	for index, track in PLAYLIST do
+		local sound = sounds[track]
+		if sound then
+			sound.Ended:Connect(function()
+				if currentMusic == "MatchMusic" and matchTrack == index then
+					matchTrack = index % #PLAYLIST + 1
+					Fx.music(currentMusic)
+				end
+			end)
 		end
 	end
 end
@@ -235,9 +259,181 @@ function Fx.splat(at: Vector3)
 	})
 end
 
+-- Slides one of the Blender models from one place to another. Returns nothing if the model isn't loaded.
+local function fly(mesh: string, size: number, from: CFrame, to: CFrame, seconds: number, style: Enum.EasingStyle?): BasePart?
+	local template = Meshes.get(mesh)
+	if not template then
+		return nil
+	end
+	local scale = Vector3.one * size
+	local part = Meshes.clone(template, from, scale)
+	part.Parent = workspace
+	tween(part, seconds, { CFrame = Meshes.frame(template, to, scale) }, style or Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Debris:AddItem(part, seconds + 0.05)
+	return part
+end
+
+-- The six Win Effects Pack shows. Each lasts about 5 seconds and cleans up after itself.
+local SHOWS: { [string]: (Vector3, { Color3 }) -> () } = {}
+
+function SHOWS.pack_fireworks(at, colors)
+	for shot = 1, 9 do
+		local color = colors[(shot - 1) % #colors + 1]
+		local from = at + Vector3.new((shot % 3 - 1) * 14, 0, 6)
+		local top = from + Vector3.new(rng:NextNumber(-5, 5), rng:NextNumber(20, 32), 0)
+		Fx.burst(from, { color, Color3.new(1, 1, 1) }, { amount = 4, size = 0.5, speed = 2, up = 30, gravity = 20, life = 0.7, ball = true })
+		Fx.sound("Whoosh", 1.4, 0.5)
+		task.wait(0.3)
+		Fx.burst(top, { color, color:Lerp(Color3.new(1, 1, 1), 0.5) }, { amount = 34, size = 0.9, speed = 30, up = 14, gravity = 24, life = 1.5, ball = true })
+		Fx.sound("Pop", 0.6 + shot * 0.04, 1.4)
+		Fx.shake(0.25)
+		task.wait(0.2)
+	end
+end
+
+function SHOWS.pack_meteor(at, colors)
+	local from, to = at + Vector3.new(45, 70, 40), at + Vector3.new(0, 2, 12) -- lands behind the winner
+	local rock: Part = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, Color = colors[1], Size = Vector3.one * 9, Position = from, Parent = workspace })
+	Fx.sound("Whoosh", 0.6, 1.4)
+	tween(rock, 1.5, { Position = to }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Debris:AddItem(rock, 1.55)
+	for _ = 1, 14 do
+		Fx.burst(rock.Position, colors, { amount = 3, size = 2, speed = 4, up = 3, gravity = 4, life = 0.7, ball = true })
+		task.wait(0.1)
+	end
+	Fx.sound("Splat", 0.6, 1.6)
+	Fx.shake(1)
+	Fx.burst(to, colors, { amount = 44, size = 2, speed = 30, up = 36, gravity = 40, life = 1.8, ball = true })
+	Fx.confetti(60)
+end
+
+function SHOWS.pack_brain(at, colors)
+	local template = Meshes.get("Brainy")
+	if not template then
+		Fx.burst(at, colors, { amount = 16, size = 2, speed = 12, up = 30, gravity = 34, life = 2.4, ball = true, text = "🧠" })
+		return
+	end
+	local base = CFrame.new(at + Vector3.new(0, -4, 16)) -- towers over the podium
+	local part = Meshes.clone(template, base, Vector3.one)
+	part.Parent = workspace
+	Debris:AddItem(part, 7)
+	local started = os.clock()
+	while part.Parent do
+		local age = os.clock() - started
+		if age > 6 then
+			break
+		end
+		local size = 4.5 * math.min(1, age * 1.6) * math.min(1, (6 - age) * 2)
+		local bop = math.abs(math.sin(age * 5))
+		local scale = Vector3.new(size * (1.06 - bop * 0.08), size * (0.92 + bop * 0.12), size)
+		part.Size = template.size * scale
+		part.CFrame = Meshes.frame(template, base * CFrame.new(math.sin(age * 2.5) * 5, bop * 3, 0) * CFrame.Angles(0, math.sin(age * 2.5) * 0.7, math.sin(age * 5) * 0.16), scale)
+		task.wait()
+	end
+	part:Destroy()
+end
+
+function SHOWS.pack_donuts(at, colors)
+	for drop = 1, 22 do
+		local spot = at + Vector3.new(rng:NextNumber(-22, 22), 34, rng:NextNumber(4, 14))
+		local turn = CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0)
+		if not fly("Donut", 0.5, CFrame.new(spot) * turn, CFrame.new(spot - Vector3.new(0, 40, 0)) * turn * CFrame.Angles(2, 1, 0), 1.5) then
+			Fx.burst(spot, colors, { amount = 2, size = 1.5, speed = 4, up = 1, gravity = 40, life = 1.8, ball = true, text = "🍩" })
+		end
+		if drop % 3 == 0 then
+			Fx.sound("Boing", 0.8 + drop * 0.02, 0.5)
+		end
+		task.wait(0.16)
+	end
+end
+
+function SHOWS.pack_tornado(at, colors)
+	local bits: { Part } = {}
+	for index = 1, 48 do
+		bits[index] = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Material = Enum.Material.Neon, Size = Vector3.new(1.2, 0.2, 0.8), Color = colors[(index - 1) % #colors + 1], Position = at, Parent = workspace })
+		Debris:AddItem(bits[index], 6)
+	end
+	Fx.sound("Whoosh", 0.7, 1.4)
+	local started = os.clock()
+	while os.clock() - started < 5 do
+		local age = os.clock() - started
+		for index, bit in bits do
+			local height = (index / #bits + age * 0.25) % 1
+			local angle = index * 2.4 + age * (7 - height * 3)
+			local radius = (2 + height * 9) * math.min(1, age)
+			bit.CFrame = CFrame.new(at + Vector3.new(math.cos(angle) * radius, height * 24 - 2, math.sin(angle) * radius)) * CFrame.Angles(angle, angle * 1.3, 0)
+		end
+		task.wait()
+	end
+	for _, bit in bits do
+		bit:Destroy()
+	end
+	Fx.burst(at + Vector3.new(0, 18, 0), colors, { amount = 40, size = 1, speed = 24, up = 10, gravity = 24, life = 1.5, ball = false })
+	Fx.sound("Pop", 0.7, 1.4)
+end
+
+function SHOWS.pack_coins(at, colors)
+	for wave = 1, 24 do
+		local angle = wave * 2.4
+		local side = Vector3.new(math.cos(angle), 0, math.sin(angle)) * rng:NextNumber(5, 14)
+		local top = at + side * 0.5 + Vector3.new(0, 18, 0)
+		local template = Meshes.get("Coin")
+		if template then
+			-- Up, then down: two short slides look like a throw.
+			local size = Vector3.one * 1.1
+			local coin = Meshes.clone(template, CFrame.new(at), size)
+			coin.Parent = workspace
+			Debris:AddItem(coin, 1.7)
+			tween(coin, 0.7, { CFrame = Meshes.frame(template, CFrame.new(top) * CFrame.Angles(0, 3, 0), size) }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+			task.delay(0.7, function()
+				if coin.Parent then
+					tween(coin, 0.9, { CFrame = Meshes.frame(template, CFrame.new(at + side - Vector3.new(0, 8, 0)) * CFrame.Angles(0, 6, 0), size) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+				end
+			end)
+		else
+			Fx.burst(at, colors, { amount = 3, size = 1, speed = 12, up = 34, gravity = 38, life = 1.7, ball = true })
+		end
+		if wave % 2 == 0 then
+			Fx.sound("Coin", 0.9 + wave * 0.02, 0.4)
+		end
+		task.wait(0.16)
+	end
+end
+
+-- Party Bomb: dancing, confetti, livelier music and a slow color wash (no flashing).
+function Fx.party(seconds: number)
+	task.spawn(function()
+		local wash = new("Frame", { Name = "PartyWash", BackgroundColor3 = Config.PlayerColors[1], BackgroundTransparency = 0.86, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.6, 1.8), ZIndex = 0, Parent = Kit.root() })
+		Debris:AddItem(wash, seconds + 1)
+		partying = true
+		Fx.music(currentMusic)
+		Fx.sound("Win")
+		Fx.shake(0.5)
+		Fx.dance(({ "dance", "dance2", "dance3" })[rng:NextInteger(1, 3)])
+		for beat = 1, math.floor(seconds) do
+			Fx.confetti(28)
+			tween(wash, 1, { BackgroundColor3 = Config.PlayerColors[beat % #Config.PlayerColors + 1] })
+			local character = localPlayer.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				Fx.burst(root.Position + Vector3.new(rng:NextNumber(-10, 10), 2, rng:NextNumber(-10, 10)), Config.PlayerColors, { amount = 14, size = 0.8, speed = 12, up = 26, gravity = 26, life = 1.4, ball = beat % 2 == 0 })
+			end
+			task.wait(1)
+		end
+		partying = false
+		Fx.music(currentMusic)
+		wash:Destroy()
+	end)
+end
+
 function Fx.winEffect(id: string?, at: Vector3)
 	local item = Config.getItem(id or "")
 	local colors = if item then item.colors else Config.PlayerColors
+	local show = SHOWS[if item then item.id else ""]
+	if show then
+		task.spawn(show, at, colors)
+		return
+	end
 	local kind = if item then item.id else ""
 	for wave = 0, 3 do
 		task.delay(wave * 1.3, function()
@@ -376,6 +572,7 @@ end
 function Fx.init()
 	confettiLayer = new("Frame", { Name = "Confetti", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 50, Parent = Kit.root() })
 	setupSounds()
+	setupPlaylist()
 	Kit.onClick = function()
 		Fx.sound("Click")
 	end

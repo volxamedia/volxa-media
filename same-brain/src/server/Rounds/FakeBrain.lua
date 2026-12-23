@@ -15,12 +15,17 @@ local TextFilterService = require(Services:WaitForChild("TextFilterService"))
 local C = Config.Rounds.FakeBrain
 local Round = { name = "Fake Brain", icon = "🕵️", rule = "One player has a different word. Give one-word clues, then vote out the fake!" }
 
+-- Only one person answers at a time here, so big groups get shorter turns.
+local function clueTime(players: number): number
+	return if players >= 4 then C.BigGroupClueTime else C.ClueTime
+end
+
 function Round.maxTime(players: number): number
-	return 3 * (players * C.Laps * (C.ClueTime + 5) + C.VoteTime + 5) + C.RevealTime * 2
+	return 3 * (players * C.Laps * (clueTime(players) + 5) + C.VoteTime + 5) + C.RevealTime * 2
 end
 
 function Round.estimate(players: number): number
-	return players * C.Laps * C.ClueTime * 0.75 + C.VoteTime * 0.7 + C.RevealTime
+	return players * C.Laps * clueTime(players) * 0.45 + C.VoteTime * 0.6 + C.RevealTime
 end
 
 -- Given votes per participant id, the fake is caught only with strictly the most votes.
@@ -82,7 +87,7 @@ local function attempt(match: Match.Match): boolean
 			end
 			local answers = match:collect({
 				kind = "text",
-				duration = C.ClueTime,
+				duration = clueTime(#order),
 				who = { speaker },
 				data = function(p: Match.Participant)
 					local mine = p == speaker
