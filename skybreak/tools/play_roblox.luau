@@ -8,6 +8,7 @@ local G, Ui = R.G, R.require(R.game:GetService("ReplicatedStorage").Skybreak.Ui)
 local bad, most, frames, t0 = 0, 0, 0, os.clock()
 local function check(ok, ...) if not ok then bad += 1 print("FAIL", ...) end end
 G.save.settings.all = true
+R.game:GetService("ReplicatedStorage").Remotes.Set:FireServer("settings", {all = true})
 Ui.press("levels")
 local runs = serde.decode("json", fs.readFile(process.args[1]))
 for _, r in runs do
@@ -33,6 +34,8 @@ for _, r in runs do
 	check(G.screen == "results" and G.result, r.n, "never finished", G.screen, G.p.why)
 	if G.result then
 		check(math.abs(G.result.time - math.round(r.time * 100) / 100) < .011 and G.p.deaths == 0, r.n, "time", G.result.time, r.time)
+		local p = G.result.points
+		check(p and p.coins >= 2 * (20 + 2 * r.n) and p.first, r.n, "the server did not accept or pay an honest finish", G.result.refused)
 	end
 	for _ = 1, 3 do R.frame(1 / 15) end
 	local cam = R.game.Workspace:FindFirstChildOfClass("Camera")

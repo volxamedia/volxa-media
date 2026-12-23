@@ -7,7 +7,9 @@ local a = process.args
 local runs = serde.decode("json", fs.readFile(a[1]))
 R.world.view = roblox.Vector2.new(tonumber(a[3]), tonumber(a[4]))
 if a[5] ~= "keys" then R.world.device = a[5] end
+R.ids = true
 R.open("roblox/SKYBREAK.rbxl")
+R.game:GetService("ReplicatedStorage").Remotes.Set:FireServer("settings", {all = true})
 local G = R.G
 G.save.settings.all = true
 for n = 1, 34 do if n % 3 > 0 then G.save.best[tostring(n)] = 20 + n G.save.gems[#G.save.gems + 1] = n end end
@@ -27,6 +29,76 @@ local function gui(o)
 	for i, k in o:GetChildren() do q.k[i] = gui(k) end
 	return q
 end
+-- trails, beams and particles exist only in the engine: a rough copy of them, as thin boxes and balls
+local V, CF = roblox.Vector3.new, roblox.CFrame.new
+local tails, dust = {}, {}
+local function at(a)                             -- here a Position set on its own does not reach the CFrame
+	local ok, p = pcall(function() return a.Position end)
+	return a.Parent.CFrame * (if ok and a.CFrame.Position.Magnitude == 0 then CF(p) else a.CFrame)
+end
+local function key(s, u) for i = 2, #s do if u <= s[i].Time then local a, b = s[i - 1], s[i] return a.Value, b.Value, (u - a.Time) / math.max(1e-6, b.Time - a.Time) end end return s[#s].Value, s[#s].Value, 0 end
+local function num(s, u) local a, b, k = key(s.Keypoints, u) return a + (b - a) * k end
+local function colour(s, u) local a, b, k = key(s.Keypoints, u) return a:Lerp(b, k) end
+local function air(dt)
+	for _, o in R.game.Workspace.Stage:GetDescendants() do
+		if o:IsA("Trail") and o.Enabled then
+			local t = tails[o] or {}
+			tails[o] = t
+			table.insert(t, 1, {at(o.Attachment0).Position, at(o.Attachment1).Position, 0})
+			for i = #t, 1, -1 do t[i][3] += dt if t[i][3] > o.Lifetime then table.remove(t, i) end end
+		elseif o:IsA("ParticleEmitter") and o.Enabled then
+			for _ = 1, math.floor(o.Rate * dt + math.random()) do
+				local r = function() return math.random() * 2 - 1 end
+				table.insert(dust, {o, o.Parent.CFrame.Position + V(r(), r(), r()) * .4, V(r(), r(), r()).Unit * (o.Speed.Min + (o.Speed.Max - o.Speed.Min) * math.random()), 0, o.Lifetime.Min + (o.Lifetime.Max - o.Lifetime.Min) * math.random()})
+			end
+		end
+	end
+	for i = #dust, 1, -1 do
+		local d = dust[i]
+		if not pcall(function() assert(d[1].Parent) end) then table.remove(dust, i) continue end
+		d[4] += dt
+		d[3] += d[1].Acceleration * dt
+		d[2] += d[3] * dt
+		if d[4] > d[5] then table.remove(dust, i) end
+	end
+end
+local function strip(parts, a, b, w, c, tr)
+	if (a - b).Magnitude < .02 or tr > .97 or w < .02 then return end
+	local f = roblox.CFrame.lookAt((a + b) / 2, b)
+	table.insert(parts, {"box", {f:GetComponents()}, {w, .04, (a - b).Magnitude}, c3(c), "Neon", tr})
+	table.insert(parts, {"box", {f:GetComponents()}, {.04, w, (a - b).Magnitude}, c3(c), "Neon", tr})
+end
+local function airParts(parts)
+	for o, t in tails do
+		if pcall(function() assert(o.Parent) end) then
+			for i = 2, #t do
+				local u = t[i][3] / o.Lifetime
+				local a, b = t[i - 1], t[i]
+				strip(parts, (a[1] + a[2]) / 2, (b[1] + b[2]) / 2, (b[1] - b[2]).Magnitude * num(o.WidthScale, u), colour(o.Color, u), num(o.Transparency, u))
+			end
+		end
+	end
+	for _, d in dust do
+		if not pcall(function() assert(d[1].Parent) end) then continue end
+		local u, o = d[4] / d[5], d[1]
+		local z = num(o.Size, u) * .55
+		table.insert(parts, {"ball", {CF(d[2]):GetComponents()}, {z, z, z}, c3(colour(o.Color, u)), "Neon", math.min(1, .25 + .75 * num(o.Transparency, u))})
+	end
+	for _, o in R.game.Workspace.Stage:GetDescendants() do
+		if o:IsA("Beam") and o.Enabled and o.Attachment0 then
+			local a, b = at(o.Attachment0), at(o.Attachment1)
+			local p = {a.Position, a.Position + a.RightVector * o.CurveSize0, b.Position - b.RightVector * o.CurveSize1, b.Position}
+			local last = p[1]
+			for i = 1, o.Segments do
+				local u = i / o.Segments
+				local q = p[1] * (1 - u) ^ 3 + p[2] * 3 * u * (1 - u) ^ 2 + p[3] * 3 * u * u * (1 - u) + p[4] * u ^ 3
+				strip(parts, last, q, o.Width0 + (o.Width1 - o.Width0) * u, colour(o.Color, u), num(o.Transparency, u))
+				last = q
+			end
+		end
+	end
+end
+local ShopUi = R.require(R.game:GetService("ReplicatedStorage").Skybreak.ShopUi)
 local shots = {}
 for i = 6, #a do
 	local n, what = a[i]:match("^(%d+):(.+)$")
@@ -56,8 +128,33 @@ for i = 6, #a do
 			if held == 14 then break end
 		end
 	end
-	if not secs then G:go(what) for _ = 1, 30 do R.frame(1 / 60) end end
+	local tab, fx, runFx, runSecs = what:match("^shop%-(%w+)$"), what:match("^fx%-(%w+)$"), what:match("^run%-(%w+)%-([%d%.]+)$")
+	if runFx then                                  -- run-<effect>-<seconds>: in play with an effect on
+		G.shop.fxOn = runFx
+		if runSecs then R.world.keep = true end
+		for _ = 1, math.floor(tonumber(runSecs) * 60) do
+			if G.p:speed() > 3 then G.yaw += ((math.atan2(G.p.vy, G.p.vx) - G.yaw + math.pi) % (2 * math.pi) - math.pi) * .06 end
+			R.frame(1 / 60) air(1 / 60)
+		end
+	elseif tab or fx then
+		G.back = "menu"
+		G.shop.coins = 2140
+		ShopUi.tab = tab or "effects" ShopUi.pick = fx or ShopUi.pick
+		table.clear(tails) table.clear(dust)
+		R.world.keep = true
+		if fx then G.show = nil end
+		G:go("shop")
+		for _ = 1, if fx then 345 else 5 do R.frame(1 / 60) air(1 / 60) end
+	elseif what == "finish" then                    -- the results screen, part way or all the way through its count
+		R.world.clock += 90
+		G.shop.fxOn = "dragon"
+		G.p.time, G.p.score, G.p.best_combo, G.p.finished = G.lv.times[2], 900, 6, true
+		G.p:ev("finish")
+		R.world.keep = true
+		for _ = 1, 330 do R.frame(1 / 60) air(1 / 60) end
+	elseif not secs then G:go(what) for _ = 1, 30 do R.frame(1 / 60) end end
 	R.world.keep = true
+	air(1 / 60)
 	for _, g in G.view.cps do g.shown = false end
 	for _, o in G.view.movers do o.set = false o.g.shown = false end
 	R.frame(1 / 60)
@@ -75,6 +172,7 @@ for i = 6, #a do
 			end
 		end
 	end
+	airParts(shot.parts)
 	for _, s in R.player.PlayerGui:GetChildren() do if s.Enabled then table.insert(shot.gui, gui(s)) end end
 	table.insert(shots, shot)
 	G.auto = nil

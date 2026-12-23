@@ -144,6 +144,16 @@ function Runner:fade(a)
 	for _, p in if self.avatar then self.avatar.parts else self.parts do p.LocalTransparencyModifier = a end
 end
 
+-- the big shapes of the body as it stands now, for the Shadow Clones effect: {CFrame, size} in studs
+local BIG = {}
+for i, q in SPEC do if q[4].X * q[4].Y * q[4].Z > .0014 and q[5] ~= "scarf" and #BIG < 15 then table.insert(BIG, i) end end
+function Runner:body()
+	local o, a = {}, self.avatar
+	if a then for i in a.joints do o[i] = {a.cfs[i], a.parts[i].Size} end
+	else for k, i in BIG do o[k] = {self.cfs[i], self.parts[i].Size} end end
+	return o
+end
+
 function Runner:part(bone)
 	if self.avatar then return self.avatar.chest end
 	for i, q in SPEC do if q[1] == id[bone] then return self.parts[i] end end

@@ -39,7 +39,10 @@ movement, runner, music and sounds, with touch buttons, controllers and keyboard
 4. Sound: until the two files in `roblox/audio/` are uploaded, the game uses Roblox's built-in effects and has no music.
    Upload them as audio, put their ids in the `ReplicatedStorage > Skybreak > Config` script, and allow the experience to use them.
 
-The Roblox version differs from the others in three ways:
+5. Shop: `roblox/SHOP_SETUP.md` lists the products and passes to create and where their ids go.
+
+The Roblox version differs from the others in these ways:
+- It has coins, a shop with boosts and passes, trail effects, and shows other runners on the same level.
 - You run as your own Roblox avatar. NOVA stands in if it cannot load, and **Runner** in the menu switches between them.
 - Levels 1 to 70 are ordinary places in daylight (`roblox/src/Real.luau`). The neon starts at level 71.
 - The surroundings are its own: `roblox/src/Kit.luau` has the buildings, vehicles, trees and people, and `Scenery.luau` lays out

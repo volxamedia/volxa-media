@@ -23,7 +23,7 @@ if mode == "menus" then
 		R.signal("Camera:ViewportSize"):Fire()
 		for _, d in {"keys", "touch", "pad"} do
 			R.require(R.game.ReplicatedStorage.Skybreak.Input).use(d)
-			for _, path in {{}, {"levels"}, {"settings"}, {"custom"}, {"controls"}} do
+			for _, path in {{}, {"levels"}, {"settings"}, {"custom"}, {"controls"}, {"shop"}, {"shop", "tab:forever"}, {"shop", "tab:effects"}} do
 				G:go("menu")
 				for _, p in path do R.click(buttons()[p]) end
 				local shown = G.screen
@@ -177,16 +177,30 @@ elseif mode == "save" then
 	R.open(FILE)
 	local G = R.G
 	local remotes = R.game.ReplicatedStorage.Remotes
-	local function saved() R.close() return serde.decode("json", R.db.SkybreakSave1p1)[1] end
-	local function finish(...) remotes.Finish:FireServer(...) end
+	local function saved()                         -- the server shuts down, and the player comes back on another one
+		R.close()
+		local d = serde.decode("json", R.db.SkybreakSave1p1)[1]
+		R.signal("Players.PlayerRemoving"):Fire(R.player)
+		R.signal("Players.PlayerAdded"):Fire(R.player)
+		return d
+	end
+	-- a run that starts, lasts as long as the clock says and is handed in
+	local function finish(l, t, gem, style, ghost, wait)
+		remotes.Run:FireServer("start", l)
+		W.clock += wait or 60
+		remotes.Finish:FireServer(l, t, gem, style, ghost, if type(style) == "number" and style > 0 then 3 else 0, 0)
+	end
 	W.clock += 60
 	finish(1, 2, false, 0, nil)                    -- impossibly quick
 	finish(5, 60, true, 0, nil)                    -- not unlocked
 	finish(1, "x", true, 0, nil)
 	finish(1, 0 / 0, true, 0, nil)
-	check(R.db.SkybreakSave1p1 == nil, "nonsense is not stored")
+	do
+		local d = saved()
+		check(d.unlocked == 1 and next(d.best) == nil and next(d.done) == nil and #d.gems == 0 and d.coins == 0, "nonsense is not stored")
+	end
 	finish(1, 50, true, 120, '[[1,2,3,4,1]]')
-	finish(2, 50, false, 0, nil)                   -- finished 0 s after the last one
+	finish(2, 50, false, 0, nil, 0)                -- finished 0 s after the last one
 	local d = saved()
 	check(d.unlocked == 2 and d.best["1"] == 50 and d.gems[1] == 1 and #d.gems == 1 and d.best["2"] == nil, "a real finish is stored")
 	W.clock += 60
@@ -201,8 +215,8 @@ elseif mode == "save" then
 	W.clock += 5
 	check(remotes.Ghost:InvokeServer(1) == '[[1,2,3,4,1]]', "ghost comes back")
 	-- next visit, first with the store down: play goes on and the old save must survive
-	local before = R.db.SkybreakSave1p1
 	R.signal("Players.PlayerRemoving"):Fire(R.player)
+	local before = R.db.SkybreakSave1p1
 	R.dbFail = true
 	R.signal("Players.PlayerAdded"):Fire(R.player)
 	check(serde.decode("json", remotes.Load:InvokeServer()).safe == false, "player is told")

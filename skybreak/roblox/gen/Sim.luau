@@ -430,6 +430,7 @@ function Inp:clear()
 end
 local Player = {}
 Player.__index = Player
+Player.sm, Player.jm, Player.extra, Player.safe_t = 1, 1, 0, 0
 function Player.new(world)
 	local self = setmetatable({}, Player)
 	local n
@@ -449,10 +450,10 @@ function Player.new(world)
 end
 function Player:spawn()
 	local c
-	c = self.w.cps[self.cp + 1];
-	self.x, self.y, self.z = c["pos"][1], c["pos"][2], ((c["pos"][3] + HALF) + 0.02);
+	c = (self.here or (self.own and self.own.cp == self.cp and self.own) or self.w.cps[self.cp + 1]);
+	self.x, self.y, self.z = c["pos"][1], c["pos"][2], ((c["pos"][3] + ((c["g"] or 1) * HALF)) + ((c["g"] or 1) * 0.02));
 	self.yaw = c["yaw"];
-	self.g = 1;
+	self.g = (c["g"] or 1);
 	self.H = HALF;
 	self.vx = 0.0;
 	self.vy = 0.0;
@@ -462,7 +463,7 @@ function Player:spawn()
 	self.coy = 0.0;
 	self.buf = 0.0;
 	self.jumped = false;
-	self.djump = 1;
+	self.djump = (1 + self.extra);
 	self.dashes = 1;
 	self.dash_t = 0.0;
 	self.dash_cd = 0.0;
@@ -533,7 +534,7 @@ function Player:ev(name, val)
 	table.insert(self.events, {name, val, self.x, self.y, (self.z - (self.g * self.H))});
 end
 function Player:top_speed(sprint)
-	do return (((if _T(sprint) then SPRINT else WALK) + (self.mom * MOM_SPEED)) + (if (self.flow_t > 0) then FLOW_SPEED else 0.0)) end;
+	do return ((((if _T(sprint) then SPRINT else WALK) + (self.mom * MOM_SPEED)) + (if (self.flow_t > 0) then FLOW_SPEED else 0.0)) * self.sm) end;
 end
 function Player:chain(amount)
 	if amount == nil then amount = 0.12 end
@@ -564,7 +565,7 @@ function Player:fumble(k)
 end
 function Player:die(why)
 	if why == nil then why = "fall" end
-	if ((self.dead <= 0) and (not _T(self.finished))) then
+	if ((self.dead <= 0) and (not _T(self.finished)) and (not (self.guard and self:guard(why)))) then
 		self.dead = RESPAWN_T;
 		self.deaths += 1;
 		self:fumble(0.0);
@@ -573,7 +574,7 @@ function Player:die(why)
 	end
 end
 function Player:refresh()
-	self.djump = 1;
+	self.djump = (1 + self.extra);
 	self.dashes = 1;
 end
 function Player:set_height(H)
@@ -606,7 +607,7 @@ function Player:step(inp)
 	elseif (w.chase_t >= 0) then
 		w.chase_t += (DT * (if (self.slow_t > 0) then SLOW_K else 1.0));
 	end
-	for _, _v in ipairs({"coy", "buf", "dash_cd", "slide_cd", "wall_coy", "last_wall_t", "rail_cd", "flip_cd", "slow_t", "slow_cd", "stumble"}) do
+	for _, _v in ipairs({"coy", "buf", "dash_cd", "slide_cd", "wall_coy", "last_wall_t", "rail_cd", "flip_cd", "slow_t", "slow_cd", "stumble", "safe_t"}) do
 		k = _v;
 		v = self[k];
 		if (v > 0) then
@@ -776,9 +777,9 @@ function Player:_ground(inp, prev_ht)
 				end
 			end
 		end
-	elseif (not _T(self:_accelerate(inp, top, GROUND_ACC))) then
+	elseif (not _T(self:_accelerate(inp, top, (GROUND_ACC * self.sm)))) then
 		sp = self:speed();
-		k = (if (sp > 0.01) then (math.max(0.0, (sp - (GROUND_FRIC * DT))) / sp) else 0.0);
+		k = (if (sp > 0.01) then (math.max(0.0, (sp - ((GROUND_FRIC * self.sm) * DT))) / sp) else 0.0);
 		self.vx *= k;
 		self.vy *= k;
 	end
@@ -802,15 +803,15 @@ function Player:_jump()
 			do return end;
 		end
 		sp = (if _T(self:speed()) then self:speed() else 1.0);
-		k = (math.min(MAX_SPEED, (sp + SLIDEJUMP_BOOST)) / sp);
+		k = (math.min((MAX_SPEED * self.sm), (sp + SLIDEJUMP_BOOST)) / sp);
 		self.vx *= k;
 		self.vy *= k;
-		self.vu = SLIDEJUMP_V;
+		self.vu = (SLIDEJUMP_V * self.jm);
 		self:_unslide();
 		self:chain(0.15);
 		self:ev("slidejump");
 	else
-		self.vu = JUMP_V;
+		self.vu = (JUMP_V * self.jm);
 		self:ev("jump");
 	end
 	self.vx += self.cx;
@@ -834,7 +835,7 @@ function Player:_air(inp)
 		elseif (self.djump > 0) then
 			self.djump -= 1;
 			self.buf = 0.0;
-			self.vu = DJUMP_V;
+			self.vu = (DJUMP_V * self.jm);
 			if (_T(inp.wx) or _T(inp.wy)) then
 				sp = math.max(self:speed(), 6.0);
 				self.vx = ((self.vx * 0.35) + ((inp.wx * sp) * 0.65));
@@ -861,7 +862,7 @@ function Player:_air(inp)
 	if (self.vu < (-38)) then
 		self.vu = (-38.0);
 	end
-	if (not _T(self:_accelerate(inp, self:top_speed(inp.sprint), AIR_ACC))) then
+	if (not _T(self:_accelerate(inp, self:top_speed(inp.sprint), (AIR_ACC * self.sm)))) then
 		sp = self:speed();
 		if (sp > 0.01) then
 			k = (math.max(0.0, (sp - (9.0 * DT))) / sp);
@@ -934,7 +935,7 @@ function Player:_try_wall(inp)
 		self:chain(0.15);
 		self:ev("wallrun");
 	elseif (_T(self.can["walljump"]) and (into > 0.3)) then
-		if ((self.dashes == 0) or (self.djump == 0)) then
+		if ((self.dashes == 0) or (self.djump < (1 + self.extra))) then
 			self:refresh();
 		end
 		if (self.vu < (-WALLSLIDE_V)) then
@@ -961,14 +962,14 @@ function Player:_wallrun(inp)
 	fwd = ((inp.wx * tx) + (inp.wy * ty));
 	if (self.buf > 0) then
 		self.buf = 0.0;
-		along = math.min((along + 0.5), MAX_SPEED);
+		along = math.min((along + 0.5), (MAX_SPEED * self.sm));
 		self.vx = ((tx * along) + (nx * WALLRUN_OUT));
 		self.vy = ((ty * along) + (ny * WALLRUN_OUT));
 		if _T(b.belt) then
 			self.vx += ((b.c * b.belt) * 0.5);
 			self.vy += ((b.s * b.belt) * 0.5);
 		end
-		self.vu = WALLRUN_JUMP_V;
+		self.vu = (WALLRUN_JUMP_V * self.jm);
 		self:_leave_wall(false);
 		self.jumped = true;
 		self:chain(0.15);
@@ -1013,7 +1014,7 @@ function Player:_wall_jump(inp)
 	vn = ((self.vx * nx) + (self.vy * ny));
 	self.vx += (nx * (out - vn));
 	self.vy += (ny * (out - vn));
-	self.vu = (if _T(self.can["walljump"]) then WALLJUMP_V else WALLRUN_JUMP_V);
+	self.vu = (if _T(self.can["walljump"]) then (WALLJUMP_V * self.jm) else (WALLRUN_JUMP_V * self.jm));
 	self:refresh();
 	self.jumped = true;
 	self:chain(0.12);
@@ -1047,9 +1048,9 @@ end
 function Player:_dash()
 	local v
 	self.dash_t -= DT;
-	self.vx, self.vy, self.vu = (self.ddx * DASH_V), (self.ddy * DASH_V), 0.0;
+	self.vx, self.vy, self.vu = (self.ddx * (DASH_V * self.sm)), (self.ddy * (DASH_V * self.sm)), 0.0;
 	if (self.dash_t <= 0) then
-		v = math.min(MAX_SPEED, math.max((self.pre_dash + 1.5), 13.0));
+		v = math.min((MAX_SPEED * self.sm), math.max((self.pre_dash + 1.5), (13.0 * self.sm)));
 		self.vx, self.vy = (self.ddx * v), (self.ddy * v);
 		self.state = "air";
 		self.air_t = 0.13;
@@ -1119,7 +1120,7 @@ function Player:_swing(inp)
 		k = 1.12;
 		self.vx *= k;
 		self.vy *= k;
-		self.vu = (math.max((self.vu * 1.05), 0.0) + 4.5);
+		self.vu = (math.max((self.vu * 1.05), 0.0) + (4.5 * self.jm));
 		self.jumped = false;
 		self:refresh();
 		self:chain(0.12);
@@ -1131,8 +1132,8 @@ function Player:_swing(inp)
 	end
 	self.vu -= ((G * 0.85) * DT);
 	if (_T(inp.wx) or _T(inp.wy)) then
-		self.vx += ((inp.wx * 13) * DT);
-		self.vy += ((inp.wy * 13) * DT);
+		self.vx += ((inp.wx * (13 * self.sm)) * DT);
+		self.vy += ((inp.wy * (13 * self.sm)) * DT);
 	end
 	dx, dy, dz = (self.x - a[1]), (self.y - a[2]), (self.z - a[3]);
 	d = (if _T(math.sqrt((((dx * dx) + (dy * dy)) + (dz * dz)))) then math.sqrt((((dx * dx) + (dy * dy)) + (dz * dz))) else 1.0);
@@ -1149,8 +1150,8 @@ function Player:_swing(inp)
 		end
 	end
 	sp = math.sqrt((((self.vx ^ 2) + (self.vy ^ 2)) + (self.vu ^ 2)));
-	if (sp > (MAX_SPEED * 0.8)) then
-		k = ((MAX_SPEED * 0.8) / sp);
+	if (sp > ((MAX_SPEED * self.sm) * 0.8)) then
+		k = (((MAX_SPEED * self.sm) * 0.8) / sp);
 		self.vx *= k;
 		self.vy *= k;
 		self.vu *= k;
@@ -1181,7 +1182,7 @@ function Player:_try_rail()
 			self:_bank();
 			self.rail = k;
 			self.rail_s = hit[2];
-			self.rail_v = clamp(v, RAIL_MIN, RAIL_MAX);
+			self.rail_v = clamp((v / self.sm), RAIL_MIN, RAIL_MAX);
 			self.state = "rail";
 			self.ground = nil;
 			self:refresh();
@@ -1197,13 +1198,13 @@ function Player:_grind(inp)
 	p, d = unpack(r:at(self.rail_s));
 	self.rail_v += (((((-d[3]) * G) * 0.55) + (if (((inp.wx * d[1]) + (inp.wy * d[2])) > 0.3) then 3.0 else (-1.0))) * DT);
 	self.rail_v = clamp(self.rail_v, RAIL_MIN, (if (d[3] < 0) then RAIL_MAX else math.max(RAIL_MIN, math.min(self.rail_v, RAIL_MAX))));
-	self.rail_s += (self.rail_v * DT);
+	self.rail_s += ((self.rail_v * self.sm) * DT);
 	p, d = unpack(r:at(self.rail_s));
 	h = (if _T(_hyp(d[1], d[2])) then _hyp(d[1], d[2]) else 1.0);
 	fx, fy = (d[1] / h), (d[2] / h);
 	self.x, self.y = p[1], p[2];
 	self.z = (p[3] + (self.g * self.H));
-	self.vx, self.vy, self.vu = (d[1] * self.rail_v), (d[2] * self.rail_v), ((d[3] * self.rail_v) * self.g);
+	self.vx, self.vy, self.vu = ((d[1] * self.rail_v) * self.sm), ((d[2] * self.rail_v) * self.sm), (((d[3] * self.rail_v) * self.g) * self.sm);
 	off = (self.rail_s >= (r.length - 0.05));
 	if ((self.buf > 0) or _T(off)) then
 		self.state = "air";
@@ -1212,7 +1213,7 @@ function Player:_grind(inp)
 		self.air_t = 0.0;
 		self.apex = (self.g * self.z);
 		if (_T(off) and (self.buf <= 0)) then
-			self.vu = (math.max(self.vu, 0.0) + 6.0);
+			self.vu = (math.max(self.vu, 0.0) + (6.0 * self.jm));
 			self:ev("railoff");
 		else
 			self.buf = 0.0;
@@ -1222,7 +1223,7 @@ function Player:_grind(inp)
 				self.vx += ((-fy) * k);
 				self.vy += (fx * k);
 			end
-			self.vu = ((math.max(0.0, self.vu) * 0.4) + RAIL_JUMP_V);
+			self.vu = ((math.max(0.0, self.vu) * 0.4) + (RAIL_JUMP_V * self.jm));
 			self.jumped = true;
 			self:chain(0.08);
 			self:ev("jump");
@@ -1255,7 +1256,7 @@ function Player:_try_bars()
 			self:_bank();
 			self.rail = k;
 			self.rail_s = hit[2];
-			self.rail_v = clamp(((self.vx * d[1]) + (self.vy * d[2])), (-BARS_MAX), BARS_MAX);
+			self.rail_v = clamp((((self.vx * d[1]) + (self.vy * d[2])) / self.sm), (-BARS_MAX), BARS_MAX);
 			self.state = "bars";
 			self.ground = nil;
 			self:refresh();
@@ -1273,14 +1274,14 @@ function Player:_bars(inp)
 	k = (if ((math.abs(self.rail_v) > math.abs(want)) and ((self.rail_v * want) > 0)) then 5.0 else 30.0);
 	self.rail_v += clamp((want - self.rail_v), ((-k) * DT), (k * DT));
 	self.rail_v = clamp((self.rail_v - (((d[3] * G) * 0.25) * DT)), (-BARS_MAX), BARS_MAX);
-	self.rail_s += (self.rail_v * DT);
+	self.rail_s += ((self.rail_v * self.sm) * DT);
 	off = ((self.rail_s >= (r.length - 0.05)) and (self.rail_v > 0));
 	if ((self.rail_s <= 0.05) and (self.rail_v < 0)) then
 		self.rail_s, self.rail_v = 0.05, 0.0;
 	end
 	p, d = unpack(r:at(self.rail_s));
 	self.x, self.y, self.z = p[1], p[2], (p[3] - HANG);
-	self.vx, self.vy, self.vu = (d[1] * self.rail_v), (d[2] * self.rail_v), 0.0;
+	self.vx, self.vy, self.vu = ((d[1] * self.rail_v) * self.sm), ((d[2] * self.rail_v) * self.sm), 0.0;
 	if (_T(off) or (self.buf > 0) or _T(inp.slide)) then
 		self.state = "air";
 		self.rail_last, self.rail_cd = self.rail, 0.5;
@@ -1293,11 +1294,11 @@ function Player:_bars(inp)
 			self:ev("barsdrop");
 		else
 			if (sp > 1) then
-				b = (math.min((sp + FLING_BOOST), MAX_SPEED) / sp);
+				b = (math.min((sp + FLING_BOOST), (MAX_SPEED * self.sm)) / sp);
 				self.vx *= b;
 				self.vy *= b;
 			end
-			self.vu = (if (self.buf > 0) then BARS_JUMP_V else FLING_V);
+			self.vu = (if (self.buf > 0) then (BARS_JUMP_V * self.jm) else (FLING_V * self.jm));
 			self.buf = 0.0;
 			self:chain(0.12);
 			self:ev("fling");
@@ -1320,7 +1321,7 @@ function Player:_try_scale(inp, nx, ny, top, b)
 	end
 	self:_bank();
 	self.trick = 0;
-	self.scale_v = math.max((if (self.state == "ground") then SCALE_RUN else (SCALE_V + 2.0)), self.vu);
+	self.scale_v = math.max((if (self.state == "ground") then (SCALE_RUN * self.sm) else ((SCALE_V * self.sm) + 2.0)), self.vu);
 	self.state = "scale";
 	self.ground = nil;
 	self.wall = b;
@@ -1342,12 +1343,12 @@ function Player:_scale(inp)
 	if (self.buf > 0) then
 		self.buf = 0.0;
 		if ((up > (-0.3)) and (math.abs(side) < 0.75)) then
-			self.scale_v = ((math.max(self.scale_v, 0.0) * 0.3) + LEAP_V);
+			self.scale_v = ((math.max(self.scale_v, 0.0) * 0.3) + (LEAP_V * self.jm));
 			self:chain(0.05);
 			self:ev("leap");
 		else
 			self.vx, self.vy = ((nx * WALLJUMP_OUT) - ((ny * side) * 6)), ((ny * WALLJUMP_OUT) + ((nx * side) * 6));
-			self.vu = WALLJUMP_V;
+			self.vu = (WALLJUMP_V * self.jm);
 			self:_leave_wall(false);
 			self.jumped = true;
 			self:chain(0.12);
@@ -1359,9 +1360,9 @@ function Player:_scale(inp)
 		self:_leave_wall(false);
 		do return end;
 	end
-	want = (if (math.abs(up) > 0.3) then (up * SCALE_V) else 0.0);
+	want = (if (math.abs(up) > 0.3) then (up * (SCALE_V * self.sm)) else 0.0);
 	self.scale_v += clamp((want - self.scale_v), ((-16) * DT), (45 * DT));
-	self.vx, self.vy, self.vu = (((-ny) * side) * SCALE_SIDE), ((nx * side) * SCALE_SIDE), self.scale_v;
+	self.vx, self.vy, self.vu = (((-ny) * side) * (SCALE_SIDE * self.sm)), ((nx * side) * (SCALE_SIDE * self.sm)), self.scale_v;
 	self.x += (self.vx * DT);
 	self.y += (self.vy * DT);
 	self.z += ((self.vu * DT) * self.g);
@@ -1390,7 +1391,7 @@ function Player:_scale(inp)
 		z = (self.z + (self.g * (top + 0.05)));
 		t = {(self.x - (nx * (RADIUS + 0.75))), (self.y - (ny * (RADIUS + 0.75))), z};
 		if _T(self.w:free(t[1], t[2], z, (self.H - 0.03))) then
-			self.climb = {0.0, {self.x, self.y, self.z}, t, ((-nx) * 10.0), ((-ny) * 10.0)};
+			self.climb = {0.0, {self.x, self.y, self.z}, t, ((-nx) * (10.0 * self.sm)), ((-ny) * (10.0 * self.sm))};
 			self.state = "climb";
 			self.wall = nil;
 			self:chain(0.12);
@@ -1454,7 +1455,7 @@ function Player:_try_climb(inp, nx, ny, top, b, vin)
 	fx, fy = unpack((if (_hyp(unpack(vin)) > 3) then {(vin[1] / sp), (vin[2] / sp)} else {(-nx), (-ny)}));
 	was_ground = (self.state == "ground");
 	if _T(was_ground) then
-		sp = math.min((sp + 0.8), MAX_SPEED);
+		sp = math.min((sp + 0.8), (MAX_SPEED * self.sm));
 		self:chain(0.12);
 	end
 	self.climb = {0.0, {self.x, self.y, self.z}, {tx, ty, tz}, (fx * sp), (fy * sp)};
@@ -1567,7 +1568,7 @@ function Player:_stick()
 end
 function Player:_touch_kill(b)
 	local cx, cy, cz, c, s, dx, dy, lx, ly, ex, ey
-	if (not _T(self.w:solid_now(b))) then
+	if ((self.safe_t > 0) or (not _T(self.w:solid_now(b)))) then
 		do return false end;
 	end
 	cx, cy, cz, c, s = unpack(b:pose(self.w.ht));
@@ -1664,7 +1665,7 @@ function Player:_land(b, was)
 		end
 		self:_bank();
 		self:_leave_ground();
-		self.vu = math.sqrt(((2 * G) * height));
+		self.vu = (self.jm * math.sqrt(((2 * G) * height)));
 		self:refresh();
 		self:chain(0.12);
 		self:ev("bounce", height);
@@ -1688,7 +1689,7 @@ function Player:_land(b, was)
 	if (was == "slam") then
 		height = bounce_height((self.slam_z - (self.g * self.z)), false);
 		self:_leave_ground();
-		self.vu = math.sqrt(((2 * G) * height));
+		self.vu = (self.jm * math.sqrt(((2 * G) * height)));
 		self:refresh();
 		self:chain(0.08);
 		self:ev("slamhit", height);
@@ -1806,7 +1807,7 @@ function Player:_triggers()
 	end
 	i = self.prog;
 	zs = (function() local o = {} for _, _v in ipairs(_sl(w.path, math.max(0, (i - 2)), (i + 6))) do local p = _v; o[#o + 1] = p[3] end return o end)();
-	if ((self.z < (_min(zs) - 13)) or (self.z > (_max(zs) + 32))) then
+	if ((self.z < (_min(zs) - 13)) or (self.z > (_max(zs) + ((32 * self.jm) * self.jm)))) then
 		self:die("fall");
 		do return end;
 	end

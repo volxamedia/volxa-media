@@ -22,7 +22,7 @@ end
 
 local KEYS = {
 	[K.Space] = "jump", [K.C] = "slide", [K.LeftControl] = "slide", [K.RightControl] = "slide", [K.Q] = "dash", [K.E] = "grapple", [K.F] = "slow",
-	[K.R] = "restart", [K.P] = "pause", [K.One] = "trick1", [K.Two] = "trick2", [K.Three] = "trick3", [K.Four] = "trick4",
+	[K.R] = "restart", [K.P] = "pause", [K.N] = "skip", [K.B] = "boost", [K.M] = "shop", [K.V] = "flag", [K.ButtonL3] = "shop", [K.One] = "trick1", [K.Two] = "trick2", [K.Three] = "trick3", [K.Four] = "trick4",
 	[K.ButtonA] = "jump", [K.ButtonB] = "slide", [K.ButtonX] = "dash", [K.ButtonY] = "grapple", [K.ButtonR2] = "grapple", [K.ButtonL1] = "slow",
 	[K.ButtonR1] = "dash", [K.ButtonL2] = "slide", [K.ButtonR3] = "restart", [K.ButtonSelect] = "pause",
 	[K.DPadUp] = "trick1", [K.DPadDown] = "trick2", [K.DPadLeft] = "trick3", [K.DPadRight] = "trick4",

@@ -29,6 +29,7 @@ for _, dir in {"gen", "src"} do
 end
 shared.Parent = service("ReplicatedStorage")
 script("Script", "SkybreakServer", fs.readFile("src/Server.server.luau"), service("ServerScriptService"))
+for _, f in fs.readDir("server") do script("ModuleScript", f:match("^(%w+)%.luau$"), fs.readFile("server/" .. f), service("ServerScriptService")) end
 
 local player = Instance.new("StarterPlayerScripts")
 player.Parent = service("StarterPlayer")

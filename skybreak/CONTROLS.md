@@ -26,3 +26,12 @@
 
 The controller and touch columns are for the browser and Roblox versions. On Roblox, slide with C, Ctrl or right click;
 pause with P (the controller's View button). Restart at checkpoint on a controller is a click of the right stick.
+
+**Shop keys (Roblox only)**
+
+| Action | Keyboard | Controller | Touch |
+|---|---|---|---|
+| Shop | M | press left stick | SHOP button |
+| Skip level | N | in the shop | SKIP button |
+| Speed Boost | B | in the shop | BOOST button |
+| Place a bought checkpoint | V | in the shop | FLAG button, once you own one |

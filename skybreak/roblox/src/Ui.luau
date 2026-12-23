@@ -2,6 +2,7 @@
 -- Menus and the heads-up display. Menu actions go back to the game through Ui.press(name, value).
 local Players, GuiService, StarterGui = game:GetService("Players"), game:GetService("GuiService"), game:GetService("StarterGui")
 local Input, Poses, Build = require(script.Parent.Input), require(script.Parent.Poses), require(script.Parent.Build)
+local ShopUi, FxConfig, Effects, Score = require(script.Parent.ShopUi), require(script.Parent.EffectsConfig), require(script.Parent.Effects), require(script.Parent.Score)
 local Ui = {}
 local RGB = Color3.fromRGB
 local CY, PK, DIM, INK = RGB(89, 242, 255), RGB(255, 77, 154), RGB(150, 160, 185), RGB(12, 14, 28)
@@ -83,6 +84,7 @@ function Ui.build(player)
 	H.pop = text({AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .36, 0), Size = UDim2.fromOffset(400, 90), TextSize = 20, TextXAlignment = CENTER, TextYAlignment = Enum.TextYAlignment.Bottom, Parent = root})
 	H.toast = text({AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .27, 0), Size = UDim2.fromOffset(500, 40), TextSize = 32, TextXAlignment = CENTER, Parent = root})
 	H.moves = mk("Frame", {AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -34), Size = UDim2.fromOffset(400, 44), BackgroundTransparency = 1, Parent = root}, {list(ROW, 6)})
+	ShopUi.build({mk = mk, text = text}, root, function(a, b) Ui.press(a, b) end)
 	H.card = mk("CanvasGroup", {AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 78), Size = UDim2.new(.9, 0, 0, 120), BackgroundColor3 = INK, BackgroundTransparency = .45, BorderSizePixel = 0, Parent = root},
 		{list(COL, 4, {HorizontalAlignment = MID, VerticalAlignment = Enum.VerticalAlignment.Center}), mk("UISizeConstraint", {MaxSize = Vector2.new(640, 120)})})
 	local function line(n, size, col, h)
@@ -137,13 +139,20 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 	local had = GuiService.SelectedObject and GuiService.SelectedObject.Name
 	local keep = page.CanvasPosition
 	page:ClearAllChildren()
+	Ui.sum = nil
+	-- the effects page leaves room for the live preview: beside it, or above it on an upright phone
+	local split = screen == "shop" and ShopUi.tab == "effects"
+	page.Size = if not split then UDim2.fromScale(1, 1) elseif Ui.wide then UDim2.fromScale(.56, 1) else UDim2.fromScale(1, .62)
+	page.Position = if split and not Ui.wide then UDim2.fromScale(0, .38) else UDim2.new()
+	H.shade.Size = if split and Ui.wide then UDim2.new(.56, 200, 1, 200) else UDim2.new(1, 400, 1, 200)
+	H.shade.Position = if split and Ui.wide then UDim2.fromOffset(-200, -100) elseif split then UDim2.new(0, -200, .38, 0) else UDim2.fromOffset(-200, -100)
 	menu.Enabled = screen ~= "play"
 	hud.Enabled = screen == "play"
 	Ui.again = nil
 	if screen == "play" then GuiService.SelectedObject = nil return end
 	Ui.again = function() Ui.draw(screen, st) end
 	local s, save, mid = Ui.s, st.save, screen == "pause" or screen == "results"
-	H.shade.BackgroundTransparency = if screen == "menu" or screen == "custom" then .75 else .3
+	H.shade.BackgroundTransparency = if screen == "menu" or screen == "custom" then .75 elseif screen == "results" and st.result.show then .8 elseif split then .12 else .3
 	mk("UIPadding", {PaddingLeft = UDim.new(0, 28 * s), PaddingRight = UDim.new(0, 20 * s), PaddingTop = UDim.new(0, 12 * s), PaddingBottom = UDim.new(0, 20 * s), Parent = page})
 	list(COL, 6 * s, {HorizontalAlignment = if mid then MID else Enum.HorizontalAlignment.Left,
 		VerticalAlignment = if screen == "menu" or mid then Enum.VerticalAlignment.Center else Enum.VerticalAlignment.Top}).Parent = page
@@ -155,8 +164,8 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 	end
 	if screen == "menu" then
 		local won, c = 0, {0, 0, 0, 0}
+		for _ in save.done do won += 1 end
 		for n, t in save.best do
-			won += 1
 			local m = Ui.medal(st.index.levels[tonumber(n)].times, t)
 			if m < 5 then c[m] += 1 end
 		end
@@ -166,16 +175,17 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		button(page, "continue", nil, "PLAY", "Level " .. save.last .. ": " .. lv.name, {order = 3, h = 50, on = true, color = RGB(30, 140, 165)})
 		button(page, "levels", nil, "LEVEL SELECT", won .. " of 100 finished", {order = 4, h = 46})
 		button(page, "custom", nil, "RUNNER", #save.gems .. " shards found", {order = 5, h = 46})
-		button(page, "settings", nil, "SETTINGS", nil, {order = 6, h = 38})
-		button(page, "controls", nil, "CONTROLS", nil, {order = 7, h = 38})
+		button(page, "shop", nil, "SHOP", "🪙 " .. st.shop.coins .. " coins", {order = 6, h = 46, color = ShopUi.GOLD})
+		button(page, "settings", nil, "SETTINGS", nil, {order = 7, h = 34})
+		button(page, "controls", nil, "CONTROLS", nil, {order = 7, h = 34})
 		local t = {}
 		for i, q in MED do t[i] = string.format('<font color="%s">● %d</font>', hex(q[2]), c[i]) end
 		label(8, table.concat(t, "    "), 15)
 		if not st.safe then label(9, "Progress is not being saved in this session.", 12, RGB(255, 170, 120)) end
 	elseif screen == "pause" then
 		head("PAUSED", st.n .. "  " .. st.name)
-		for i, q in {{"resume", "RESUME"}, {"checkpoint", "RESTART AT CHECKPOINT"}, {"retry", "RESTART LEVEL"}, {"settings", "SETTINGS"}, {"levels", "LEVEL SELECT"}, {"menu", "MAIN MENU"}} do
-			button(page, q[1], nil, q[2], nil, {order = 2 + i, h = 40, color = if i == 6 then PK else CY})
+		for i, q in {{"resume", "RESUME"}, {"checkpoint", "RESTART AT CHECKPOINT"}, {"retry", "RESTART LEVEL"}, {"shop", "SHOP"}, {"settings", "SETTINGS"}, {"levels", "LEVEL SELECT"}, {"menu", "MAIN MENU"}} do
+			button(page, q[1], nil, q[2], nil, {order = 2 + i, h = 38, color = if i == 7 then PK elseif i == 4 then ShopUi.GOLD else CY})
 		end
 	elseif screen == "levels" then
 		head("LEVEL SELECT")
@@ -190,7 +200,7 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 			local l = st.index.levels[(st.page - 1) * 10 + i]
 			local ok, t = save.settings.all or l.n <= save.unlocked, save.best[tostring(l.n)]
 			local m = if t then Ui.medal(l.times, t) else 5
-			local sub = (if t then Ui.clock(t) elseif ok then "gold " .. Ui.clock(l.times[2]) else "locked") .. (if table.find(save.gems, l.n) then "  ◆" else "")
+			local sub = (if t then Ui.clock(t) elseif save.done[tostring(l.n)] then "finished" elseif save.skipped[tostring(l.n)] then "skipped" elseif ok then "gold " .. Ui.clock(l.times[2]) else "locked") .. (if table.find(save.gems, l.n) then "  ◆" else "")
 			button(grid, "level", l.n, l.n .. "  " .. l.name, sub, {order = i, off = not ok, size = 13, color = if i == 10 then PK else CY, tone = if m < 5 then hex(MED[m][2]) else nil}).TextWrapped = true
 		end
 		backRow(7)
@@ -222,6 +232,7 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		flip("invert", "Invert look up/down", on(set.invert))
 		flip("ghost", "Ghost of best run", on(set.ghost))
 		flip("quality", "Scenery", ({"LIGHT", "MEDIUM", "FULL"})[set.quality + 1])
+		flip("others", "Other runners' effects", ({"OFF", "REDUCED", "FULL"})[set.others + 1])
 		flip("all", "Unlock every level", on(set.all))
 		backRow(50)
 	elseif screen == "custom" then
@@ -255,19 +266,30 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		end
 		label(40, "Vaults, wall runs, climbing and monkey bars grab on by themselves; " .. L("jump") .. " leaps on, " .. L("slide") .. " lets go. Finish a trick before you land.", 13, DIM, 40)
 		backRow(41)
+	elseif screen == "shop" then
+		ShopUi.draw({s = s, mk = mk, text = text, button = button, row = row, label = label}, page, st.shop, Ui.wide and not split)
 	elseif screen == "results" then
 		local r = st.result
 		head("LEVEL COMPLETE", st.n .. "  " .. st.name)
 		local function mline(o, t, size, col) label(o, t, size, col).TextXAlignment = CENTER end
 		if r.medal < 5 then mline(3, MED[r.medal][1], 24, MED[r.medal][2]) end
-		mline(4, Ui.clock(r.time), 46)
-		mline(5, if r.isNew then (if r.old then string.format("%.2f NEW BEST", r.time - r.old) else "NEW BEST") else "best " .. Ui.clock(r.old), 16, if r.isNew then RGB(77, 255, 128) else DIM)
+		mline(4, Ui.clock(r.time), 38)
+		mline(5, if r.assist then "helped by the shop: finished, but no best time" elseif r.isNew then (if r.old then string.format("%.2f NEW BEST", r.time - r.old) else "NEW BEST") elseif r.old then "best " .. Ui.clock(r.old) else "", 15, if r.isNew then RGB(77, 255, 128) else DIM)
 		local t = {}
 		for i, q in MED do t[i] = string.format('<font color="%s">● %s</font>', hex(q[2]), Ui.clock(st.times[i])) end
 		mline(6, table.concat(t, "   "), 14)
-		mline(7, string.format("Falls %d    Best combo x%d    Style %d", r.deaths, r.combo, r.score), 14)
-		mline(8, if r.gem then "Hidden shard found" else "Hidden shard: still out there", 14, if r.gem then RGB(255, 217, 63) else DIM)
-		if r.unlock ~= "" then mline(9, r.unlock, 16, CY) end
+		-- the score, one part after another, then the coins. Ui.count fills these in
+		local cells = row(7, 48, 4)
+		cells:FindFirstChildOfClass("UIListLayout").HorizontalAlignment = MID
+		local sum = {cells = {}}
+		for i, q in {{"time", "TIME"}, {"tricks", "TRICKS"}, {"combo", "COMBO x" .. r.combo}, {"falls", if r.deaths == 1 then "1 FALL" else r.deaths .. " FALLS"}, {"shard", if r.gem then "SHARD ◆" else "SHARD ◇"}} do
+			sum.cells[i] = {text({LayoutOrder = i, Size = if Ui.wide then UDim2.fromOffset(104 * s, 46 * s) else UDim2.new(.2, -4 * s, 1, 0), BackgroundColor3 = INK, BackgroundTransparency = .35, TextSize = 17 * s, TextXAlignment = CENTER, Parent = cells}), q[1], q[2]}
+		end
+		sum.total, sum.coins, sum.why = label(8, "", 26, WHITE, 32), label(9, "", 24, ShopUi.GOLD, 30), label(9, "", 12, DIM, 18)
+		for _, l in {sum.total, sum.coins, sum.why} do l.TextXAlignment = CENTER end
+		Ui.sum = sum
+		Ui.count(r, 0)
+		if r.unlock ~= "" then mline(9, r.unlock, 15, CY) end
 		local f = row(10, 44, 6)
 		f:FindFirstChildOfClass("UIListLayout").HorizontalAlignment = MID
 		for i, q in {{"next", "NEXT LEVEL"}, {"retry", "RETRY"}, {"levels", "LEVELS"}, {"menu", "MENU"}} do
@@ -276,6 +298,40 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 	end
 	if st.stay then task.defer(function() page.CanvasPosition = keep end) else page.CanvasPosition = Vector2.zero end
 	Ui.focus(had)
+end
+local LAST = 0
+-- r: the result. r.points comes from the server a moment after the finish
+function Ui.count(r, dt, tick)
+	local q = Ui.sum
+	if not q then return end
+	local p, s = r.points, Ui.s
+	r.u = (r.u or 0) + (if p then dt else 0)
+	if r.show then
+		r.show -= dt
+		H.shade.BackgroundTransparency = .8 - .5 * math.clamp(1 - r.show / 1.2, 0, 1)
+		if r.show <= 0 then r.show = nil end
+	end
+	local small, total = math.floor(10 * s), 0
+	for i, c in q.cells do
+		local full = if p then p[c[2]] else 0
+		local now = math.floor(full * math.clamp((r.u - (i - 1) * .32) / .4, 0, 1))
+		total += now
+		c[1].Text = string.format('%d\n<font size="%d" color="%s">%s</font>', now, small, hex(DIM), c[3])
+	end
+	if r.refused then q.total.Text, q.why.Text = "", "This run could not be checked, so it earned no coins." return end
+	if not p then q.total.Text = "SCORE ..." return end
+	local ranked = r.u > 2
+	local R = FxConfig.RANKS[p.rank]
+	q.total.Text = "SCORE " .. total .. (if ranked then string.format('   <font color="%s">RANK %s</font>', hex(({RGB(255, 217, 63), RGB(77, 255, 154), CY, WHITE})[p.rank]), R.name) else "")
+	local u = math.clamp((r.u - 2.2) / .9, 0, 1)
+	q.coins.Text = if r.u > 2.2 then "🪙 +" .. math.floor(p.coins * u) else ""
+	if u >= 1 then
+		local w = {if p.first then "first finish x" .. FxConfig.FIRST else "replay x" .. FxConfig.REPLAY, "rank x" .. R.bonus}
+		if p.found then w[#w + 1] = "shard +" .. FxConfig.SHARD end
+		if p.double > 1 then w[#w + 1] = "2x coins" end
+		q.why.Text = table.concat(w, "    ")
+	end
+	if tick and r.u < 3.1 and r.u - LAST > .09 or r.u < LAST then LAST = r.u if tick then tick(r.u) end end
 end
 function Ui.focus(name)                         -- controllers need something selected
 	if Input.device ~= "pad" or not menu.Enabled then GuiService.SelectedObject = nil return end
@@ -355,6 +411,7 @@ function Ui.hud(g, dt)
 			if c then c.TextTransparency = if on then 0 else .6 end
 		end
 	end
+	ShopUi.hud(g, Input.device)
 	-- title card
 	local a = if p.deaths == 0 and p.cp == 0 then math.clamp((7 - p.time) * 1.2, 0, 1) else 0
 	H.card.Visible = a > 0

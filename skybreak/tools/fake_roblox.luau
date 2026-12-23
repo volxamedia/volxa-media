@@ -33,6 +33,8 @@ event("UserInputService", "InputBegan", "InputChanged", "InputEnded", "WindowFoc
 event("GuiService", "MenuOpened")
 event("Players", "PlayerAdded", "PlayerRemoving")
 event("DataModel", "Loaded")
+event("RunService", "Heartbeat")
+event("MarketplaceService", "PromptProductPurchaseFinished", "PromptGamePassPurchaseFinished")
 -- per-object state the API copy does not hold
 local extra = {}
 local function field(class, name, default)
@@ -52,8 +54,19 @@ function R.click(b) for _, f in extra[b].act.list do f() end end
 imitate("Camera", "ViewportSize", function() return W.view end)
 imitate("Workspace", "CurrentCamera", function(o) return o:FindFirstChildOfClass("Camera") end)
 imitate("Players", "LocalPlayer", function() return R.player end)
-imitate("Player", "UserId", function() return 1 end)
-roblox.implementMethod("Players", "GetPlayers", function() return R.player and {R.player} or {} end)
+imitate("Player", "UserId", function(p) return if p.Name == "Tester" then 1 else tonumber(p.Name:match("%d+$")) end)
+imitate("Player", "DisplayName", function(p) return p.Name end)
+roblox.implementMethod("Players", "GetPlayers", function(o) return o:GetChildren() end)
+roblox.implementMethod("Players", "GetPlayerByUserId", function(o, id) for _, p in o:GetChildren() do if p.FakeUserId == id then return p end end return nil end)
+field("TextChatService", "OnIncomingMessage")
+-- the shop: windows that open are only noted down, tests decide what happens next
+R.windows, R.owned, R.prices = {}, {}, {}
+field("MarketplaceService", "ProcessReceipt")
+roblox.implementMethod("MarketplaceService", "PromptProductPurchase", function(_, p, id) assert(p:IsA("Player") and id > 0) table.insert(R.windows, {p, id}) end)
+roblox.implementMethod("MarketplaceService", "PromptGamePassPurchase", function(_, p, id) assert(p:IsA("Player") and id > 0) table.insert(R.windows, {p, id, true}) end)
+roblox.implementMethod("MarketplaceService", "UserOwnsGamePassAsync", function(_, u, id) if R.passFail then error("offline") end return R.owned[u .. ":" .. id] == true end)
+roblox.implementMethod("MarketplaceService", "GetProductInfoAsync", function(_, id, kind) assert(kind == Enum.InfoType.Product or kind == Enum.InfoType.GamePass) return {PriceInRobux = R.prices[id] or 7} end)
+roblox.implementMethod("HttpService", "GenerateGUID", function() R.guid = (R.guid or 0) + 1 return "visit" .. R.guid end)
 field("UserInputService", "MouseBehavior")
 field("UserInputService", "MouseIconEnabled")
 imitate("UserInputService", "TouchEnabled", function() return W.device == "touch" end)
@@ -112,10 +125,20 @@ imitate("Sound", "IsPlaying", function(o) return extra[o] and extra[o].on or fal
 -- networking: straight calls, with the same copying JSON-like data gets on the wire
 local handlers = {}
 imitate("RemoteFunction", "OnServerInvoke", function() end, function(o, f) handlers[o.Name] = f end)
-roblox.implementMethod("RemoteFunction", "InvokeServer", function(o, ...) return handlers[o.Name](R.player, ...) end)
+roblox.implementMethod("RemoteFunction", "InvokeServer", function(o, ...) return handlers[o.Name](R.as or R.player, ...) end)
 local wires = {}
-imitate("RemoteEvent", "OnServerEvent", function(o) wires[o.Name] = wires[o.Name] or signal("wire" .. o.Name) return wires[o.Name] end)
-roblox.implementMethod("RemoteEvent", "FireServer", function(o, ...) R.sent = (R.sent or 0) + 1 wires[o.Name]:Fire(R.player, ...) end)
+local ears = {}
+R.heard = {}
+for _, class in {"RemoteEvent", "UnreliableRemoteEvent"} do
+	imitate(class, "OnServerEvent", function(o) wires[o.Name] = wires[o.Name] or signal("wire" .. o.Name) return wires[o.Name] end)
+	roblox.implementMethod(class, "FireServer", function(o, ...) R.sent = (R.sent or 0) + 1 if wires[o.Name] then wires[o.Name]:Fire(R.as or R.player, ...) end end)
+	imitate(class, "OnClientEvent", function(o) ears[o.Name] = ears[o.Name] or signal("ear" .. o.Name) return ears[o.Name] end)
+	roblox.implementMethod(class, "FireClient", function(o, p, ...)
+		table.insert(R.heard, {o.Name, p, ...})
+		if #R.heard > 400 then table.remove(R.heard, 1) end
+		if p == R.player and ears[o.Name] then ears[o.Name]:Fire(...) end
+	end)
+end
 -- avatars: a plain R15 body with a hat, joints and a shirt script-free
 local function att(p, n, x, y, z) local a = Instance.new("Attachment") a.Name, a.CFrame, a.Parent = n, roblox.CFrame.new(x, y, z or 0), p end
 roblox.implementMethod("Players", "GetHumanoidDescriptionFromUserId", function() if R.noAvatar then error("offline") end return Instance.new("HumanoidDescription") end)
@@ -164,6 +187,17 @@ end)
 R.db, R.dbFail = {}, false
 roblox.implementMethod("DataStoreService", "GetDataStore", function(_, name)
 	return {GetAsync = function(_, k) if R.dbFail then error("offline") end local v = R.db[name .. k] return v and serde.decode("json", v)[1] end,
+		UpdateAsync = function(_, k, f)
+			if R.pause then R.pause("before") end
+			if R.dbFail or R.dbFailWrites then error("offline") end
+			local v = R.db[name .. k]
+			local out = f(v and serde.decode("json", v)[1])
+			if out == nil then return nil end
+			R.writes = (R.writes or 0) + 1
+			R.db[name .. k] = serde.encode("json", {out})
+			if R.pause then R.pause("after") end
+			return out
+		end,
 		SetAsync = function(_, k, v) if R.dbFail then error("offline") end R.db[name .. k] = serde.encode("json", {v}) end}
 end)
 
@@ -184,17 +218,18 @@ imitate("GuiObject", "AbsolutePosition", place)
 function R.open(file, opt)
 	local game = roblox.deserializePlace(fs.readFile(file))
 	R.game = game
-	for _, s in {"UserInputService", "GuiService", "RunService", "HttpService", "DataStoreService", "HapticService"} do game:GetService(s) end
+	for _, s in {"UserInputService", "GuiService", "RunService", "HttpService", "DataStoreService", "HapticService", "MarketplaceService", "TextChatService"} do game:GetService(s) end
 	local ws = game:GetService("Workspace")
 	Instance.new("Camera").Parent = ws
 	local G, loaded = {}, {}
 	W.clock = 100
 	local lib = table.clone(os)
 	lib.clock = function() return W.clock end
+	lib.time = function() return math.floor(1e6 + W.clock) end
 	local env = {game = game, workspace = ws, Instance = Instance, Enum = Enum, _G = G, os = lib,
-		task = {wait = function(t) if not t or t < 60 then return t end coroutine.yield() end, spawn = function(f, ...) if type(f) == "function" then coroutine.wrap(f)(...) end end,
-			defer = function(f, ...) f(...) end, delay = function(_, f, ...) f(...) end}}
-	for _, k in {"Vector2", "Vector3", "CFrame", "Color3", "UDim", "UDim2", "NumberRange", "NumberSequence", "ColorSequence", "NumberSequenceKeypoint"} do env[k] = roblox[k] end
+		task = {wait = function(t) if R.sleep then return R.sleep(t) end if not t or t < 60 then return t end coroutine.yield() end, spawn = function(f, ...) if type(f) == "function" then coroutine.wrap(f)(...) end end,
+			defer = function(f, ...) f(...) end, delay = function(_, f, ...) f(...) end}, warn = function(...) R.warned = table.concat({...}, " ") end}
+	for _, k in {"Vector2", "Vector3", "CFrame", "Color3", "UDim", "UDim2", "NumberRange", "NumberSequence", "ColorSequence", "NumberSequenceKeypoint", "ColorSequenceKeypoint"} do env[k] = roblox[k] end
 	env.typeof = function(v) return if type(v) == "userdata" and pcall(function() return v.EnumType end) then "EnumItem" else typeof(v) end
 	function env.require(m)
 		local k = m:GetFullName()
@@ -218,6 +253,10 @@ function R.run(s, env)
 	local e = table.clone(env)
 	e.script = s
 	local src = s.Source:gsub("%.([%a]+)", function(n) return if renamed[n] then ".Fake" .. n else nil end):gsub("Enum%.Fake", "Enum.")
+	if R.ids and (s.Name == "ShopConfig" or s.Name == "EffectsConfig") then      -- as if every product had been created
+		local n = if s.Name == "ShopConfig" then 1000 else 2000
+		src = src:gsub("id = 0", function() n += 1 return "id = " .. n end)
+	end
 	return luau.load(src, {debugName = s.Name, environment = e, injectGlobals = true, codegenEnabled = true})()
 end
 function R.frame(dt) W.clock += dt R.render(dt) end

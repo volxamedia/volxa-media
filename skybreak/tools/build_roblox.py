@@ -7,6 +7,7 @@ roblox/src/ is written by hand; roblox/gen/ (movement, level art, poses, level d
 import ast
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -32,7 +33,50 @@ def sim():
     lu = Luau()
     nodes = [n for n in W.tree('physics') if isinstance(n, (ast.Assign, ast.ClassDef, ast.FunctionDef))]
     lu.module(nodes, {'Player': ('snapshot', 'restore')})
-    return module(lu, names(nodes)), lu
+    return boosts(module(lu, names(nodes))), lu
+
+
+def boosts(text):
+    """Hooks for the shop, in the Roblox build only: sm = speed, jm = jump strength, extra = more air jumps, own = a placed
+    checkpoint, here = where a shield puts you, guard = asked before every death. With none set, every number stays the same."""
+    top, rest = text.split('Player.__index = Player\n')
+    body, end = rest.split('\nreturn {clamp')
+
+    def put(a, b, n=1):
+        nonlocal body
+        assert body.count(a) == n, (a, body.count(a))
+        body = body.replace(a, b)
+
+    for c, m in (('MAX_SPEED', 'sm'), ('GROUND_ACC', 'sm'), ('AIR_ACC', 'sm'), ('GROUND_FRIC', 'sm'), ('DASH_V', 'sm'), ('SCALE_V', 'sm'), ('SCALE_RUN', 'sm'),
+                 ('SCALE_SIDE', 'sm'), ('JUMP_V', 'jm'), ('DJUMP_V', 'jm'), ('SLIDEJUMP_V', 'jm'), ('WALLRUN_JUMP_V', 'jm'), ('WALLJUMP_V', 'jm'),
+                 ('RAIL_JUMP_V', 'jm'), ('BARS_JUMP_V', 'jm'), ('FLING_V', 'jm'), ('LEAP_V', 'jm')):
+        body, n = re.subn(r'\b%s\b' % c, '(%s * self.%s)' % (c, m), body)
+        assert n, c
+    speed = '(((if _T(sprint) then SPRINT else WALK) + (self.mom * MOM_SPEED)) + (if (self.flow_t > 0) then FLOW_SPEED else 0.0))'
+    put(speed, '(%s * self.sm)' % speed)
+    # rails and bars keep their own speed; the boost scales how far it carries
+    put('self.rail_v = clamp(v, RAIL_MIN, RAIL_MAX)', 'self.rail_v = clamp((v / self.sm), RAIL_MIN, RAIL_MAX)')
+    put('clamp(((self.vx * d[1]) + (self.vy * d[2])), (-BARS_MAX), BARS_MAX)', 'clamp((((self.vx * d[1]) + (self.vy * d[2])) / self.sm), (-BARS_MAX), BARS_MAX)')
+    put('self.rail_s += (self.rail_v * DT)', 'self.rail_s += ((self.rail_v * self.sm) * DT)', 2)
+    put('(d[1] * self.rail_v), (d[2] * self.rail_v)', '((d[1] * self.rail_v) * self.sm), ((d[2] * self.rail_v) * self.sm)', 2)
+    put('((d[3] * self.rail_v) * self.g)', '(((d[3] * self.rail_v) * self.g) * self.sm)')
+    put('math.max((self.pre_dash + 1.5), 13.0)', 'math.max((self.pre_dash + 1.5), (13.0 * self.sm))')
+    put('((-nx) * 10.0), ((-ny) * 10.0)', '((-nx) * (10.0 * self.sm)), ((-ny) * (10.0 * self.sm))')
+    put('((inp.wx * 13) * DT)', '((inp.wx * (13 * self.sm)) * DT)')
+    put('((inp.wy * 13) * DT)', '((inp.wy * (13 * self.sm)) * DT)')
+    put('(math.max(self.vu, 0.0) + 6.0)', '(math.max(self.vu, 0.0) + (6.0 * self.jm))')
+    put('(math.max((self.vu * 1.05), 0.0) + 4.5)', '(math.max((self.vu * 1.05), 0.0) + (4.5 * self.jm))')
+    put('self.vu = math.sqrt(((2 * G) * height))', 'self.vu = (self.jm * math.sqrt(((2 * G) * height)))', 2)
+    put('(_max(zs) + 32)', '(_max(zs) + ((32 * self.jm) * self.jm))')
+    put('self.djump = 1;', 'self.djump = (1 + self.extra);', 2)
+    put('(self.djump == 0)', '(self.djump < (1 + self.extra))')
+    put('c = self.w.cps[self.cp + 1];', 'c = (self.here or (self.own and self.own.cp == self.cp and self.own) or self.w.cps[self.cp + 1]);')
+    put('((c["pos"][3] + HALF) + 0.02)', '((c["pos"][3] + ((c["g"] or 1) * HALF)) + ((c["g"] or 1) * 0.02))')
+    put('self.g = 1;', 'self.g = (c["g"] or 1);')
+    put('"stumble"}', '"stumble", "safe_t"}')
+    put('if ((self.dead <= 0) and (not _T(self.finished))) then', 'if ((self.dead <= 0) and (not _T(self.finished)) and (not (self.guard and self:guard(why)))) then')
+    put('if (not _T(self.w:solid_now(b))) then\n\t\tdo return false end;', 'if ((self.safe_t > 0) or (not _T(self.w:solid_now(b)))) then\n\t\tdo return false end;')
+    return top + 'Player.__index = Player\nPlayer.sm, Player.jm, Player.extra, Player.safe_t = 1, 1, 0, 0\n' + body + '\nreturn {clamp' + end
 
 
 def art(base):
