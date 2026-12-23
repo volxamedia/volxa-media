@@ -1,0 +1,14 @@
+{
+  "name": "SameBrain",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "SameBrain": { "$path": "src/shared" } },
+    "ServerScriptService": { "SameBrainServer": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": { "CharacterWalkSpeed": 20 },
+      "StarterPlayerScripts": { "SameBrainClient": { "$path": "src/client" } }
+    },
+    "Workspace": { "$properties": { "StreamingEnabled": false } },
+    "Players": { "$properties": { "RespawnTime": 2 } }
+  }
+}
