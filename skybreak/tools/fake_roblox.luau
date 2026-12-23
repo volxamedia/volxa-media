@@ -1,0 +1,185 @@
+-- A stand-in for the Roblox client, so the real scripts inside SKYBREAK.rbxl can run and be tested here.
+-- Instances and property types come from lune's copy of Roblox's API: a wrong name or type is an error.
+-- Anything that needs the engine (rendering, input devices, saving) is imitated below.
+local fs, luau, serde, roblox, task = require("@lune/fs"), require("@lune/luau"), require("@lune/serde"), require("@lune/roblox"), require("@lune/task")
+local R = {}
+local Instance, Enum = roblox.Instance, roblox.Enum
+local V2 = roblox.Vector2
+
+-- lune answers for properties it knows, so the imitated ones get their own name in the scripts under test
+local renamed = {}
+local function imitate(class, name, get, put)
+	renamed[name] = true
+	roblox.implementProperty(class, "Fake" .. name, get, put)
+end
+
+local signals = {}
+local function signal(key)
+	local s = signals[key]
+	if not s then
+		s = {list = {}}
+		function s:Connect(f) assert(type(f) == "function") table.insert(self.list, f) return {Disconnect = function() self.list[table.find(self.list, f)] = nil end} end
+		function s:Fire(...) for _, f in table.clone(self.list) do f(...) end end
+		function s:Wait() end
+		signals[key] = s
+	end
+	return s
+end
+R.signal = signal
+local function event(class, ...)
+	for _, n in {...} do imitate(class, n, function() return signal(class .. "." .. n) end) end
+end
+event("UserInputService", "InputBegan", "InputChanged", "InputEnded", "WindowFocusReleased", "TextBoxFocused", "GamepadDisconnected")
+event("GuiService", "MenuOpened")
+event("Players", "PlayerAdded", "PlayerRemoving")
+event("DataModel", "Loaded")
+-- per-object state the API copy does not hold
+local extra = {}
+local function field(class, name, default)
+	imitate(class, name, function(o)
+		local v = extra[o] and extra[o][name]
+		return if v == nil then default else v
+	end, function(o, v) extra[o] = extra[o] or {} extra[o][name] = v end)
+end
+R.world = {keys = {}, delta = V2.new(), focus = nil, menu = false, played = {}, emitted = 0, moved = 0, view = V2.new(1280, 720)}
+local W = R.world
+imitate("GuiButton", "Activated", function(o)
+	extra[o] = extra[o] or {}
+	extra[o].act = extra[o].act or {list = {}, Connect = function(s, f) table.insert(s.list, f) end}
+	return extra[o].act
+end)
+function R.click(b) for _, f in extra[b].act.list do f() end end
+imitate("Camera", "ViewportSize", function() return W.view end)
+imitate("Workspace", "CurrentCamera", function(o) return o:FindFirstChildOfClass("Camera") end)
+imitate("Players", "LocalPlayer", function() return R.player end)
+imitate("Player", "UserId", function() return 1 end)
+roblox.implementMethod("Players", "GetPlayers", function() return R.player and {R.player} or {} end)
+field("UserInputService", "MouseBehavior")
+field("UserInputService", "MouseIconEnabled")
+imitate("UserInputService", "TouchEnabled", function() return W.device == "touch" end)
+imitate("UserInputService", "MouseEnabled", function() return W.device ~= "touch" end)
+imitate("UserInputService", "KeyboardEnabled", function() return W.device == nil end)
+imitate("UserInputService", "GamepadEnabled", function() return W.device == "pad" end)
+roblox.implementMethod("UserInputService", "GetFocusedTextBox", function() return W.focus end)
+roblox.implementMethod("UserInputService", "IsKeyDown", function(_, k) return W.keys[k.Name] or false end)
+roblox.implementMethod("UserInputService", "GetMouseDelta", function() local d = W.delta W.delta = V2.new() return d end)
+roblox.implementMethod("UserInputService", "GetStringForKeyCode", function(_, k) return k.Name end)
+field("GuiService", "SelectedObject")
+field("GuiService", "AutoSelectGuiEnabled")
+field("GuiService", "TouchControlsEnabled")
+imitate("GuiService", "MenuIsOpen", function() return W.menu end)
+roblox.implementMethod("StarterGui", "SetCoreGuiEnabled", function() end)
+roblox.implementMethod("HapticService", "SetMotor", function(_, _, _, v) assert(v >= 0 and v <= 1) end)
+roblox.implementMethod("HttpService", "JSONDecode", function(_, s) return serde.decode("json", s) end)
+roblox.implementMethod("HttpService", "JSONEncode", function(_, t) return serde.encode("json", t) end)
+roblox.implementMethod("DataModel", "IsLoaded", function() return true end)
+local closers = {}
+roblox.implementMethod("DataModel", "BindToClose", function(_, f) table.insert(closers, f) end)
+function R.close() for _, f in closers do f() end end
+roblox.implementMethod("Instance", "WaitForChild", function(o, n) return o:FindFirstChild(n) or error("no child " .. n) end)
+roblox.implementMethod("Instance", "GetPropertyChangedSignal", function(o, n) return signal(o.ClassName .. ":" .. n) end)
+roblox.implementMethod("RunService", "BindToRenderStep", function(_, _, p, f) assert(type(p) == "number") R.render = f end)
+-- only the clamped values a real client keeps would be visible, so check for bad numbers here
+local function good(cf)
+	for _, v in {cf:GetComponents()} do if v ~= v or math.abs(v) > 1e6 then return false end end
+	return true
+end
+R.at = {}
+roblox.implementMethod("Workspace", "BulkMoveTo", function(_, parts, cfs, mode)
+	assert(#parts == #cfs, "BulkMoveTo: lists differ")
+	assert(mode == Enum.BulkMoveMode.FireCFrameChanged)
+	W.moved += #parts
+	W.calls = (W.calls or 0) + 1
+	if W.calls % 50 == 0 or W.keep then
+		for i, p in parts do
+			assert(good(cfs[i]), "BulkMoveTo: bad position")
+			if W.keep then p.CFrame = cfs[i] end
+		end
+	end
+end)
+roblox.implementMethod("Camera", "WorldToViewportPoint", function(c, v)
+	local l = c.CFrame:PointToObjectSpace(v)
+	local t = math.tan(math.rad(c.FieldOfView) / 2)
+	local d = -l.Z
+	return roblox.Vector3.new((l.X / d / t / (W.view.X / W.view.Y) + 1) / 2 * W.view.X, (1 - l.Y / d / t) / 2 * W.view.Y, d), d > 0
+end)
+roblox.implementMethod("Trail", "Clear", function() end)
+roblox.implementMethod("ParticleEmitter", "Emit", function(_, n) assert(n >= 0) W.emitted += n end)
+roblox.implementMethod("Sound", "Play", function(o) assert(o.Volume <= 10 and o.PlaybackSpeed > 0) W.played[o.Name] = (W.played[o.Name] or 0) + 1 extra[o] = extra[o] or {} extra[o].on = o.Looped end)
+roblox.implementMethod("Sound", "Stop", function(o) extra[o].on = false end)
+imitate("Sound", "IsPlaying", function(o) return extra[o] and extra[o].on or false end)
+
+-- networking: straight calls, with the same copying JSON-like data gets on the wire
+local handlers = {}
+imitate("RemoteFunction", "OnServerInvoke", function() end, function(o, f) handlers[o.Name] = f end)
+roblox.implementMethod("RemoteFunction", "InvokeServer", function(o, ...) return handlers[o.Name](R.player, ...) end)
+local wires = {}
+imitate("RemoteEvent", "OnServerEvent", function(o) wires[o.Name] = wires[o.Name] or signal("wire" .. o.Name) return wires[o.Name] end)
+roblox.implementMethod("RemoteEvent", "FireServer", function(o, ...) R.sent = (R.sent or 0) + 1 wires[o.Name]:Fire(R.player, ...) end)
+-- data store
+R.db, R.dbFail = {}, false
+roblox.implementMethod("DataStoreService", "GetDataStore", function(_, name)
+	return {GetAsync = function(_, k) if R.dbFail then error("offline") end local v = R.db[name .. k] return v and serde.decode("json", v)[1] end,
+		SetAsync = function(_, k, v) if R.dbFail then error("offline") end R.db[name .. k] = serde.encode("json", {v}) end}
+end)
+
+-- layout of what the scripts ask about: enough for the touch buttons
+local function size(o)
+	if not o:IsA("GuiObject") then return W.view end
+	local p, s = size(o.Parent), o.Size
+	return V2.new(p.X * s.X.Scale + s.X.Offset, p.Y * s.Y.Scale + s.Y.Offset)
+end
+local function place(o)
+	if not o:IsA("GuiObject") then return V2.new() end
+	local p, q, s, a, b = place(o.Parent), size(o.Parent), size(o), o.Position, o.AnchorPoint
+	return V2.new(p.X + q.X * a.X.Scale + a.X.Offset - s.X * b.X, p.Y + q.Y * a.Y.Scale + a.Y.Offset - s.Y * b.Y)
+end
+imitate("GuiObject", "AbsoluteSize", size)
+imitate("GuiObject", "AbsolutePosition", place)
+
+function R.open(file, opt)
+	local game = roblox.deserializePlace(fs.readFile(file))
+	R.game = game
+	for _, s in {"UserInputService", "GuiService", "RunService", "HttpService", "DataStoreService", "HapticService"} do game:GetService(s) end
+	local ws = game:GetService("Workspace")
+	Instance.new("Camera").Parent = ws
+	local G, loaded = {}, {}
+	W.clock = 100
+	local lib = table.clone(os)
+	lib.clock = function() return W.clock end
+	local env = {game = game, workspace = ws, Instance = Instance, Enum = Enum, _G = G, os = lib,
+		task = {wait = function(t) if not t or t < 60 then return t end coroutine.yield() end, spawn = function(f, ...) if type(f) == "function" then coroutine.wrap(f)(...) end end,
+			defer = function(f, ...) f(...) end, delay = function(_, f, ...) f(...) end}}
+	for _, k in {"Vector2", "Vector3", "CFrame", "Color3", "UDim", "UDim2", "NumberRange", "NumberSequence", "ColorSequence", "NumberSequenceKeypoint"} do env[k] = roblox[k] end
+	env.typeof = function(v) return if type(v) == "userdata" and pcall(function() return v.EnumType end) then "EnumItem" else typeof(v) end
+	function env.require(m)
+		local k = m:GetFullName()
+		if not loaded[k] then loaded[k] = R.run(m, env) end
+		return loaded[k]
+	end
+	R.env, R.require = env, env.require
+	-- order as on Roblox: server first, then the player joins, then the client
+	R.run(game:GetService("ServerScriptService").SkybreakServer, env)
+	local p = Instance.new("Player")
+	p.Name, p.Parent = "Tester", game:GetService("Players")
+	Instance.new("PlayerGui").Parent = p
+	R.player = p
+	signal("Players.PlayerAdded"):Fire(p)
+	if opt and opt.serverOnly then return R end
+	R.run(game:GetService("StarterPlayer").StarterPlayerScripts.SkybreakClient, env)
+	R.G = G.SKYBREAK
+	return R
+end
+function R.run(s, env)
+	local e = table.clone(env)
+	e.script = s
+	local src = s.Source:gsub("%.([%a]+)", function(n) return if renamed[n] then ".Fake" .. n else nil end):gsub("Enum%.Fake", "Enum.")
+	return luau.load(src, {debugName = s.Name, environment = e, injectGlobals = true, codegenEnabled = true})()
+end
+function R.frame(dt) W.clock += dt R.render(dt) end
+function R.key(name, on, kind)
+	local i = {KeyCode = Enum.KeyCode[name], UserInputType = Enum.UserInputType[kind or "Keyboard"], Position = roblox.Vector3.new()}
+	W.keys[name] = on or nil
+	signal("UserInputService." .. (if on then "InputBegan" else "InputEnded")):Fire(i, false)
+end
+return R

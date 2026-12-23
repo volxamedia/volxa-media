@@ -24,4 +24,5 @@
 | Pause | P or Tab | Menu / Options | II | |
 | Quit and restore Blender | Esc | | | |
 
-The controller and touch columns are for the browser version.
+The controller and touch columns are for the browser and Roblox versions. On Roblox, slide with C, Ctrl or right click;
+pause with P (the controller's View button). Restart at checkpoint on a controller is a click of the right stick.
