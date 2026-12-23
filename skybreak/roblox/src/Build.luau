@@ -2,7 +2,7 @@
 -- Turns a level into Roblox parts and moves the machines every frame.
 local Lighting = game:GetService("Lighting")
 local Sim, Art, Parts = require(script.Parent.Sim), require(script.Parent.Art), require(script.Parent.Parts)
-local Real = require(script.Parent.Real)
+local Real, Scenery = require(script.Parent.Real), require(script.Parent.Scenery)
 local V, CF = Vector3.new, CFrame.new
 local TAU = math.pi * 2
 local Build = {}
@@ -43,7 +43,7 @@ local function palette(style)
 	if Real.WORLDS[style] then return Real.palette(style) end
 	local p, body = Art.PALETTES[style], LOOK[style][1]
 	local lava = style == "volcano"
-	return {
+	return Real.night(style, {
 		body = {color(p.body, 1.3), body}, top = {color(p.top, 1.25), M.SmoothPlastic},
 		trim = {color(p.trim), M.Neon}, accent = {color(p.accent), M.Neon},
 		hazard = {color(p.hazard), if lava then M.CrackedLava else M.Neon}, short = {color(Art.SHORTCUT), M.Neon},
@@ -52,7 +52,7 @@ local function palette(style)
 		glass = {color(p.accent), M.Neon, .75}, phase = {Color3.fromRGB(190, 110, 255), M.Neon, .45},
 		stripe = {color({(p.trim[1] + 1) / 2, (p.trim[2] + 1) / 2, (p.trim[3] + 1) / 2}), M.Neon},
 		cp = {Color3.fromRGB(255, 150, 40), M.Neon}, gem = {Color3.fromRGB(255, 240, 140), M.Neon},
-	}
+	})
 end
 
 local SOLID = {body = true, top = true, dark = true, prop = true, prop2 = true, wood = true, concrete = true, steel = true, leaf = true, leaf2 = true, w1 = true, w2 = true, w3 = true, w4 = true}
@@ -76,7 +76,7 @@ function Build.part(q, pal, parent, shadow)
 		end
 	end
 	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Locked = true, false, false, false, true
-	p.CastShadow = shadow and SOLID[q.slot] or false
+	p.CastShadow = shadow and (shadow == 2 or SOLID[q.slot]) and c[2] ~= M.Neon and (c[3] or 0) < .1 or false
 	p.Color, p.Material, p.Transparency, p.Reflectance = c[1], c[2], c[3] or 0, c[4] or 0
 	p.Size = s * K
 	p.CFrame = Build.cf(q.cf)
@@ -180,6 +180,35 @@ function Build.mood(style)
 end
 
 -- ------------------------------------------------------------------ the level
+-- drop any piece of scenery that reaches into the space a runner moves through
+local function clear(list, lv)
+	local way, near = {}, {}
+	for i = 2, #lv.path do
+		local a, b = lv.path[i - 1], lv.path[i]
+		local p, q = V(a[1], a[2], a[3] + 1.6), V(b[1], b[2], b[3] + 1.6)
+		for u = 0, 1, 2 / math.max(2, (q - p).Magnitude) do
+			local w = p:Lerp(q, u)
+			table.insert(way, w)
+			local cx, cy = w.X // 6, w.Y // 6
+			for x = cx - 1, cx + 1 do for y = cy - 1, cy + 1 do near[x * 4096 + y] = true end end
+		end
+	end
+	local out = {}
+	for _, o in list do
+		local c, h, ok = o.cf, o.size / 2, true
+		local at, reach = c.Position, h.Magnitude + 1.8
+		if reach > 6 or near[at.X // 6 * 4096 + at.Y // 6] then
+			for _, w in way do
+				if (w - at).Magnitude < reach then
+					local l = c:PointToObjectSpace(w)
+					if V(math.max(0, math.abs(l.X) - h.X), math.max(0, math.abs(l.Y) - h.Y), math.max(0, math.abs(l.Z) - h.Z)).Magnitude < 1.8 then ok = false break end
+				end
+			end
+		end
+		if ok then out[#out + 1] = o end
+	end
+	return out
+end
 local View = {}
 View.__index = View
 function Build.load(lv, style, detail)
@@ -210,7 +239,10 @@ function Build.load(lv, style, detail)
 			Art.draw_static(m, b, if real then "" else style)
 			if real then Real.warn({table.unpack(m.list, from + 1)}, b.role) end
 		end
-		if real then Real.support(m, lv, b, style, ground, i) end
+		if real then
+			Real.support(m, lv, b, style, ground, i)
+			if not b.motion and not b.collapse then Real.dress(m, b, style, i) end
+		end
 	end
 	for _, r in lv.rails do art:_rail(m, r) end
 	for _, a in lv.anchors do
@@ -222,9 +254,17 @@ function Build.load(lv, style, detail)
 	for _, q in m.list do Build.part(q, pal, folder, true) end
 	local props = Parts.new()
 	local around = Art.Props.new(props, lv, style)
-	if real then Real.scenery(props, around, lv, style, detail, ground) else around:build(detail) end
-	for _, q in props.list do Build.part(q, pal, folder, real and math.max(q.size.X, q.size.Y, q.size.Z) > 3) end
-	v.count = #m.list + #props.list
+	if real then Real.scenery(props, around, lv, style, detail, ground) else around:build(detail) Scenery.build(props, around.r, lv, style, detail, 0) end
+	-- the scenery appears nearest first over the next few frames, so a level still starts at once
+	local list = clear(props.list, lv)
+	for _, q in list do
+		local d, e = q.cf.Position - V(first[1], first[2], first[3]), math.max(q.size.X, q.size.Y, q.size.Z)
+		q.d, q.sh = d.Magnitude - e, real and e > 3 and 2
+	end
+	table.sort(list, function(a, b) return a.d < b.d end)
+	v.todo, v.next = list, 1
+	v:grow(1200)
+	v.count = #m.list + #list
 
 	-- checkpoints, the finish portal and the hidden shard
 	local W = lv.W + 1.5
@@ -311,7 +351,15 @@ function View:chaser()
 end
 
 local DONE, TODO = Color3.fromRGB(80, 255, 170), Color3.fromRGB(255, 150, 40)
+function View:grow(n)
+	local list = self.todo
+	if not list then return end
+	for i = self.next, math.min(#list, self.next + n - 1) do Build.part(list[i], self.pal, self.folder, list[i].sh) end
+	self.next += n
+	if self.next > #list then self.todo = nil end
+end
 function View:update(world, p, pos, eye, t, dt)
+	self:grow(240)
 	local ht = world.ht
 	for _, o in self.movers do
 		local b, m = o.b, o.b.motion

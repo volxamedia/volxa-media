@@ -2,6 +2,7 @@
 -- Levels 1 to 70 happen in ordinary places in daylight: rooftops, a rail yard, a canyon, a factory, jungle ruins,
 -- a theme park and a foundry. This holds their colours, materials, weather, ground, supports and scenery.
 -- Same units as Parts: metres, Z up.
+local Kit, Scenery, Art = require(script.Parent.Kit), require(script.Parent.Scenery), require(script.Parent.Art)
 local Real = {}
 local M = Enum.Material
 local RGB, V, CF = Color3.fromRGB, Vector3.new, CFrame.new
@@ -19,7 +20,16 @@ local COMMON = {
 	yellow = {RGB(236, 190, 50), M.SmoothPlastic}, tyre = {RGB(28, 28, 30), M.Rubber}, bark = {RGB(98, 74, 52), M.Wood}, leaf = {RGB(74, 122, 52), M.Grass},
 	leaf2 = {RGB(98, 142, 62), M.Grass}, wood = {RGB(150, 112, 74), M.WoodPlanks}, red = {RGB(178, 50, 44), M.SmoothPlastic}, blue = {RGB(48, 92, 156), M.SmoothPlastic},
 	green = {RGB(52, 128, 84), M.SmoothPlastic}, grass = {RGB(96, 134, 66), M.Grass}, water = {RGB(62, 112, 128), M.Glass, .15, .25},
-	concrete = {RGB(170, 168, 162), M.Concrete}, rust = {RGB(138, 82, 56), M.CorrodedMetal},
+	concrete = {RGB(170, 168, 162), M.Concrete},
+	tower = {RGB(88, 118, 142), M.Glass, 0, .32}, spandrel = {RGB(58, 76, 92), M.Metal, 0, .1}, silver = {RGB(188, 192, 196), M.Metal, 0, .12}, sill = {RGB(214, 206, 190), M.Limestone},
+	coping = {RGB(150, 148, 142), M.Concrete}, roofing = {RGB(104, 102, 100), M.Asphalt}, blind = {RGB(228, 220, 200), M.Fabric}, curtain = {RGB(168, 142, 118), M.Fabric}, door = {RGB(84, 58, 42), M.Wood},
+	shutter = {RGB(166, 170, 172), M.CorrodedMetal}, grille = {RGB(74, 78, 82), M.DiamondPlate}, iron = {RGB(44, 46, 50), M.Metal}, slate = {RGB(86, 90, 98), M.Slate}, chimney = {RGB(140, 78, 62), M.Brick},
+	navy = {RGB(36, 48, 82), M.SmoothPlastic}, orange = {RGB(222, 118, 40), M.SmoothPlastic}, leaf3 = {RGB(58, 100, 46), M.Grass}, pine = {RGB(44, 82, 54), M.Grass}, hedge = {RGB(66, 110, 50), M.LeafyGrass},
+	moss = {RGB(92, 116, 58), M.LeafyGrass}, grass2 = {RGB(112, 148, 74), M.LeafyGrass}, dirt = {RGB(128, 104, 78), M.Ground}, path = {RGB(186, 176, 158), M.Cobblestone}, straw = {RGB(192, 164, 96), M.Fabric},
+	sage = {RGB(134, 142, 98), M.Grass}, cactus = {RGB(82, 124, 72), M.Grass}, sand2 = {RGB(224, 184, 136), M.Sand}, ballast = {RGB(112, 106, 100), M.Pebble}, rail = {RGB(150, 140, 132), M.Metal, 0, .15},
+	rust2 = {RGB(120, 86, 66), M.CorrodedMetal}, skin = {RGB(236, 188, 150), M.SmoothPlastic}, skin2 = {RGB(166, 112, 78), M.SmoothPlastic}, skin3 = {RGB(98, 64, 46), M.SmoothPlastic}, trouser = {RGB(50, 58, 78), M.Fabric},
+	smoke = {RGB(214, 214, 212), M.SmoothPlastic, .72}, fall = {RGB(150, 200, 214), M.Glass, .25, .1}, white2 = {RGB(236, 246, 250), M.SmoothPlastic, .45}, seam = {RGB(74, 74, 74), M.SmoothPlastic, .45}, stain = {RGB(60, 58, 56), M.SmoothPlastic, .75},
+	w5 = {RGB(172, 112, 84), M.Brick}, w6 = {RGB(178, 170, 158), M.Limestone}, w7 = {RGB(154, 158, 160), M.Concrete}, rust = {RGB(138, 82, 56), M.CorrodedMetal},
 }
 -- light: time, brightness, ambient, outdoor ambient, haze density, haze colour, clouds, sun tint
 Real.WORLDS = {
@@ -34,7 +44,7 @@ Real.WORLDS = {
 	crystal = {title = "Red Rock Canyon", light = {16.7, 3, RGB(112, 94, 84), RGB(152, 130, 116), .30, RGB(238, 204, 172), .30, RGB(255, 226, 190)}, ground = "sand", deep = 40,
 		body = {RGB(178, 104, 70), M.Sandstone}, top = {RGB(206, 146, 100), M.Sandstone}, trim = {RGB(232, 196, 150), M.Limestone}, accent = {RGB(64, 128, 138), M.Fabric},
 		prop = {RGB(168, 92, 62), M.Rock}, prop2 = {RGB(140, 104, 72), M.WoodPlanks}, sand = {RGB(212, 166, 116), M.Sand},
-		w1 = {RGB(188, 108, 72), M.Sandstone}, w2 = {RGB(158, 84, 58), M.Rock}, w3 = {RGB(214, 150, 104), M.Sandstone}, w4 = {RGB(130, 70, 52), M.Rock}},
+		w1 = {RGB(188, 108, 72), M.Sandstone}, w2 = {RGB(158, 84, 58), M.Rock}, w3 = {RGB(214, 150, 104), M.Sandstone}, w4 = {RGB(130, 70, 52), M.Rock}, w5 = {RGB(198, 126, 86), M.Sandstone}, sill = {RGB(222, 184, 142), M.Limestone}},
 	storm = {title = "Factory District", light = {11.5, 2.2, RGB(98, 102, 108), RGB(132, 136, 142), .40, RGB(186, 194, 200), .88, RGB(240, 244, 250)}, ground = "concrete", deep = 20,
 		body = {RGB(122, 128, 134), M.CorrodedMetal}, top = {RGB(142, 148, 152), M.DiamondPlate}, trim = {RGB(238, 180, 36), M.SmoothPlastic}, accent = {RGB(48, 104, 158), M.Metal},
 		prop = {RGB(130, 134, 138), M.Metal}, prop2 = {RGB(158, 162, 164), M.DiamondPlate},
@@ -52,6 +62,23 @@ Real.WORLDS = {
 		prop = {RGB(112, 94, 82), M.CorrodedMetal}, prop2 = {RGB(140, 132, 126), M.Metal}, hazard = {RGB(255, 120, 40), M.CrackedLava}, molten = {RGB(255, 130, 45), M.CrackedLava},
 		w1 = {RGB(134, 80, 60), M.Brick}, w2 = {RGB(104, 104, 106), M.CorrodedMetal}, w3 = {RGB(146, 92, 62), M.CorrodedMetal}, w4 = {RGB(156, 148, 138), M.Concrete}},
 }
+-- levels 71 and up: the same things at night, windows and lamps on
+local NIGHT = {
+	mansion = {{255, 196, 112}, {96, 82, 124}, {72, 74, 104}, {104, 72, 84}}, clock = {{255, 206, 130}, {92, 82, 70}, {74, 80, 88}, {104, 78, 58}}, glitch = {{90, 255, 210}, {44, 54, 66}, {58, 48, 78}, {38, 62, 70}},
+}
+function Real.night(style, p)
+	local q, n = {}, NIGHT[style]
+	for k, c in COMMON do
+		local h, s, v = c[1]:ToHSV()
+		q[k] = {Color3.fromHSV(h, s, v * .55), c[2], c[3], c[4]}
+	end
+	for i, k in {"pane", "w1", "w2", "w3"} do q[k] = {RGB(table.unpack(n[i])), if i == 1 then M.Neon else M.Brick} end
+	q.tower, q.white, q.face = {RGB(30, 38, 58), M.Glass, 0, .3}, {RGB(255, 238, 205), M.Neon}, {RGB(255, 236, 190), M.Neon}
+	q.blind, q.curtain = {RGB(38, 36, 48), M.SmoothPlastic}, {RGB(150, 92, 60), M.Neon}
+	q.brass, q.copper, q.rock, q.smoke = {RGB(186, 146, 74), M.Metal, 0, .15}, {RGB(158, 92, 62), M.Metal, 0, .15}, {RGB(62, 58, 72), M.Slate}, {RGB(150, 150, 165), M.SmoothPlastic, .8}
+	for k, c in p do q[k] = c end                      -- the course keeps its own colours
+	return q
+end
 function Real.palette(style)
 	local p = table.clone(COMMON)
 	for k, v in Real.WORLDS[style] do if type(v) == "table" and k ~= "light" then p[k] = v end end
@@ -71,57 +98,6 @@ end
 local function box(m, x, y, z, hx, hy, hz, slot, yaw) m:put("box", CF(x, y, z) * rz(yaw or 0), V(2 * hx, 2 * hy, 2 * hz), slot) end
 local function post(m, x, y, lo, hi, r, slot) m:put("cyl", CF(x, y, (lo + hi) / 2) * CFrame.fromAxisAngle(V(0, 1, 0), -pi / 2), V(hi - lo, 2 * r, 2 * r), slot) end
 local function ball(m, x, y, z, sx, sy, sz, slot) m:put("ball", CF(x, y, z), V(sx, sy, sz), slot) end
-
--- wall, bands of glass around every floor, and piers that cut the bands into windows
-local function building(m, x, y, lo, hi, hx, hy, yaw, wall, trim, most)
-	local h = hi - lo
-	box(m, x, y, (lo + hi) / 2, hx, hy, h / 2, wall, yaw)
-	local n = math.clamp(math.floor(h / 3.4), 1, most or 7)
-	local f = h / n
-	local cf = CF(x, y, 0) * rz(yaw)
-	for i = 1, n do m:put("box", cf * CF(0, 0, lo + f * (i - .45)), V(2 * hx + .12, 2 * hy + .12, f * .52), "pane") end
-	local function piers(half, along)
-		local k = math.clamp(math.floor(half / 1.5), 1, 3)
-		for i = 0, k do
-			local u = (i / k * 2 - 1) * (half - .22)
-			if along then m:put("box", cf * CF(u, 0, (lo + hi) / 2), V(.55, 2 * hy + .3, h), wall)
-			else m:put("box", cf * CF(0, u, (lo + hi) / 2), V(2 * hx + .3, .55, h), wall) end
-		end
-	end
-	piers(hx, true)
-	piers(hy, false)
-	m:put("box", cf * CF(0, 0, hi - .15), V(2 * hx + .7, 2 * hy + .7, .4), trim)
-end
-local function tree(m, x, y, z, s, r)
-	post(m, x, y, z, z + 3.2 * s, .22 * s, "bark")
-	ball(m, x, y, z + 4.4 * s, 4.2 * s, 4 * s, 3.4 * s, "leaf")
-	ball(m, x + r:uniform(-1, 1) * s, y + r:uniform(-1, 1) * s, z + 5.6 * s, 3 * s, 3 * s, 2.6 * s, "leaf2")
-end
-local function car(m, x, y, z, yaw, paint)
-	local cf = CF(x, y, z) * rz(yaw)
-	m:put("box", cf * CF(0, 0, .7), V(4.3, 1.8, .7), paint)
-	m:put("box", cf * CF(-.2, 0, 1.3), V(2.3, 1.6, .6), "pane")
-	m:put("box", cf * CF(-.2, 0, 1.62), V(2, 1.55, .08), paint)
-	for s = -1, 1, 2 do m:put("cyl", cf * CF(s * 1.35, 0, .36) * rz(pi / 2), V(1.86, .72, .72), "tyre") end
-end
-local function carriage(m, cf, paint)
-	m:put("box", cf * CF(0, 0, 2.3), V(17, 2.9, 2.7), paint)
-	m:put("box", cf * CF(0, 0, 2.75), V(15.6, 2.98, .95), "pane")
-	for i = -2, 2 do m:put("box", cf * CF(i * 3.6, 0, 2.4), V(.9, 3.02, 2.1), "steel") end
-	m:put("box", cf * CF(0, 0, 3.75), V(16.6, 2.4, .25), "steel")
-	for s = -1, 1, 2 do m:put("box", cf * CF(s * 5.6, 0, .7), V(3, 2.2, .7), "dark") end
-end
-local function mesa(m, x, y, lo, hi, w, r)
-	local z, n = lo, 4
-	for i = 1, n do                                -- layers of rock, each a little smaller and turned
-		local h = (hi - lo) * (if i == 1 then .34 else .22)
-		local k = w * (1.25 - .17 * i) * r:uniform(.9, 1.08)
-		box(m, x + r:uniform(-.6, .6), y + r:uniform(-.6, .6), z + h / 2, k, k * r:uniform(.72, .95), h / 2 + .1, ({"w4", "w1", "w2", "w3"})[i], r:uniform(-.35, .35))
-		z += h
-	end
-end
-local function container(m, x, y, z, yaw, paint) box(m, x, y, z + 1.3, 3, 1.2, 1.3, paint, yaw) box(m, x, y, z + 1.3, 3.04, 1.24, .1, "dark", yaw) end
-local PAINT = {"red", "blue", "white", "green", "yellow", "dark"}
 
 -- ------------------------------------------------------------------ what the course stands on
 local function clear(lv, b, x, y, r, top)          -- nothing of the course below this spot
@@ -155,7 +131,10 @@ function Real.support(m, lv, b, style, ground, i)
 		return
 	end
 	if style == "neon" then
-		if big then building(m, b.x, b.y, ground, top, b.hx - .15, b.hy - .15, b.yaw, "w" .. (i % 4 + 1), "trim", 6)
+		if big then 
+			local kinds, walls = {"brick", "stone", "office", "brick"}, {"w1", "w2", "w3", "w4"}
+			Kit.building(m, b.x, b.y, ground, top, b.hx - .15, b.hy - .15, b.yaw, walls[i % 4 + 1], kinds[i % 4 + 1], if b.hx > 4 then 2 else 1, Art._Random.new(i), true)
+		
 		else for s = -1, 1, 2 do post(m, b.x + s * b.hx * .6 * b.c, b.y + s * b.hx * .6 * b.s, ground, top, .22, "steel") end end
 	elseif style == "subway" then
 		for s = -1, 1, 2 do
@@ -205,218 +184,69 @@ function Real.support(m, lv, b, style, ground, i)
 end
 
 -- ------------------------------------------------------------------ the place around it
-local function rodTo(m, x, y, z, a, b, c, r) m:tube({{x, y, z}, {a, b, c}}, r, "white", 6) end
-local Scene = {}
 function Real.scenery(m, props, lv, style, k, ground)
 	local lo, hi = V(1e9, 1e9, 0), V(-1e9, -1e9, 0)
 	for _, p in lv.path do lo, hi = lo:Min(V(p[1], p[2], 0)), hi:Max(V(p[1], p[2], 0)) end
-	lo -= V(260, 260, 0)
-	hi += V(260, 260, 0)
+	lo -= V(720, 720, 0)
+	hi += V(720, 720, 0)
 	m:add({{lo.X, lo.Y, ground - 1}, {hi.X, hi.Y, ground}}, nil, Real.WORLDS[style].ground)
-	Scene[style]({m = m, r = props.r, g = ground, lv = lv, lo = lo, hi = hi, k = k, spots = function(n, a, b, room) return props:spots(math.floor(n * k), a, b, room) end})
+	Scenery.build(m, props.r, lv, style, k, ground)
 end
--- keep big things outside the camera's way: spots() already leaves the course free
-function Scene.neon(s)
-	local m, r, g = s.m, s.r, s.g
-	for _, q in s.spots(46, 20, 105, 3) do
-		local w, d = r:uniform(5, 9), r:uniform(5, 9)
-		local top = q[3] + r:uniform(-15, 24)
-		building(m, q[1], q[2], g, top, w, d, 0, "w" .. r:randint(1, 4), "trim", 8)
-		local u = r:random()
-		if u < .35 then                                 -- water tower
-			for a = 0, 3 do post(m, q[1] + (a % 2 * 2 - 1) * 1.2, q[2] + (a // 2 * 2 - 1) * 1.2, top, top + 2.6, .1, "steel") end
-			post(m, q[1], q[2], top + 2.6, top + 6, 1.9, "wood")
-			m:cyl({q[1], q[2], top + 6.6}, 2.1, .6, "dark", 12, .3)
-		elseif u < .75 then                             -- air conditioning
-			for a = -1, 1, 2 do
-				box(m, q[1] + a * w * .4, q[2], top + .7, 1.3, 1, .7, "steel")
-				post(m, q[1] + a * w * .4, q[2], top + 1.4, top + 1.6, .75, "dark")
+
+-- seams, hatches, stains and planks on the course itself. All of it lies flat, so nothing can look like an obstacle
+local FLAT = {solid = true, start = true, finish = true, cp = true, corner = true, cutpad = true}
+function Real.dress(m, b, style, i)
+	if b.sl ~= 0 then return end
+	local r = Art._Random.new(i * 31 + math.floor(b.x))
+	local top = b.z + b.hz
+	local cf = CF(b.x, b.y, 0) * rz(b.yaw)
+	local function flat(x, y, sx, sy, slot, n, yaw) m:put("box", cf * CF(x, y, top + .004 + n * .004) * rz(yaw or 0), V(sx, sy, .02), slot) end
+	local L, W = 2 * b.hx, 2 * b.hy
+	if FLAT[b.role] and L > 2.5 and W > 1.6 then
+		if style == "neon" then
+			for k = 1, math.min(5, math.floor(L / 4)) do flat(L * (k / (math.min(5, math.floor(L / 4)) + 1) - .5), 0, .06, W - .1, "seam", 1) end
+			if L > 6 then flat(r:uniform(-.3, .3) * L, r:choice({-1, 1}) * W * .28, 1.3, 1, "steel", 2) flat(r:uniform(-.3, .3) * L, r:uniform(-.25, .25) * W, r:uniform(1, 2.4), r:uniform(.8, 1.4), "stain", 0, r:uniform(0, 3)) end
+		elseif style == "subway" then
+			for k = 1, math.min(6, math.floor(L / 3)) do flat(L * (k / (math.min(6, math.floor(L / 3)) + 1) - .5), 0, .05, W - .1, "seam", 1) end
+			for t = -1, 1, 2 do flat(0, t * (W / 2 - .45), L - .2, .3, "yellow", 2) end
+		elseif style == "crystal" or style == "jungle" then
+			for k = 1, math.min(6, math.floor(L / 2.5)) do flat(r:uniform(-.42, .42) * L, r:uniform(-.3, .3) * W, r:uniform(.7, 2), r:uniform(.5, 1.3), r:choice(if style == "jungle" then {"moss", "w3", "w2"} else {"w3", "w5", "w1"}), k % 4, r:uniform(0, 3)) end
+		elseif style == "coaster" then
+			for k = 1, math.min(9, math.floor(L / 1.6)) do flat(L * (k / (math.min(9, math.floor(L / 1.6)) + 1) - .5), 0, .05, W - .06, "seam", 1) end
+		else
+			for k = 1, math.min(4, math.floor(L / 4)) do local x = L * (k / (math.min(4, math.floor(L / 4)) + 1) - .5) flat(x, 0, .07, W - .1, "seam", 1) end
+			for t = -1, 1, 2 do for q = 0, math.min(5, math.floor(W / 1)) do if q % 2 == 0 and W / 2 - .5 - q > -W / 2 + .3 then flat(t * (L / 2 - .3), W / 2 - .5 - q, .45, .6, "tyre", 2) end end end
+			if L > 6 then flat(r:uniform(-.3, .3) * L, r:uniform(-.2, .2) * W, 1.6, 1.2, "grille", 2) end
+		end
+	elseif b.role == "bar" and b.hz > .8 then                                   -- what hangs over a slide: a sign, a grille, timber
+		local look = ({neon = {"white", r:choice({"red", "blue", "navy"}), "yellow"}, subway = {"navy", "white", "yellow"}, crystal = {"wood", "bark", "straw"}, storm = {"silver", "grille", "yellow"},
+			jungle = {"w3", "w2", "moss"}, coaster = {"white", r:choice({"red", "blue", "green"}), "yellow"}, volcano = {"rust", "w2", "yellow"}})[style]
+		local h, d = 2 * b.hz, 2 * b.hx
+		local c = cf * CF(0, 0, b.z)
+		local function face(y, z, w, e, slot, n) m:put("box", c * CF(0, y, z), V(d + .03 + n * .02, w, e), slot) end
+		if style == "neon" or style == "coaster" or style == "subway" then
+			face(0, .15, W * .94, h * .78, look[1], 0) face(0, h * .2, W * .86, h * .3, look[2], 1) face(-W * .2, -h * .12, W * .4, h * .1, look[2], 1) face(W * .24, -h * .1, W * .26, h * .2, look[3], 1)
+			face(0, h * .2, W * .6, h * .09, look[1], 2)
+		else
+			for k = 0, 4 do face(0, (k - 1.8) * h * .19, W * .94, h * .16, if k % 2 == 0 then look[1] else look[2], 0) end
+			for t = -1, 1, 2 do face(t * W * .42, .1, .22, h * .86, look[3], 1) end
+		end
+	elseif (b.role == "wall" or b.role == "corner") and b.hz > 1.5 then          -- wall runs: panels, posters and stains, flush
+		local thin = b.hy < b.hx
+		local l, t = if thin then b.hx else b.hy, if thin then b.hy else b.hx
+		local f = cf * CF(0, 0, b.z) * (if thin then CF() else rz(pi / 2))
+		local n = math.clamp(math.floor(l / 2), 1, 5)
+		for k = 1, n do m:put("box", f * CF(l * (2 * k / (n + 1) - 1), 0, 0), V(.08, 2 * t + .03, 2 * b.hz - .3), "seam") end
+		m:put("box", f * CF(0, 0, -b.hz * .55), V(2 * l - .1, 2 * t + .03, .07), "seam")
+		if style ~= "crystal" and style ~= "jungle" then
+			for k = 1, math.min(2, n) do
+				local u, w, h = r:uniform(-.7, .7) * l, 1.5, 2.1
+				m:put("box", f * CF(u, 0, b.hz * .2), V(w, 2 * t + .05, math.min(h, b.hz)), r:choice({"white", "red", "blue", "yellow"}))
+				m:put("box", f * CF(u, 0, b.hz * .2 + .1), V(w * .8, 2 * t + .06, math.min(h, b.hz) * .5), r:choice({"navy", "orange", "green", "blind"}))
 			end
 		else
-			box(m, q[1], q[2], top + 1.4, 1.8, 2.2, 1.4, "concrete")
+			for k = 1, n do m:put("box", f * CF(r:uniform(-.8, .8) * l, 0, r:uniform(-.6, .6) * b.hz), V(r:uniform(.8, 2.2), 2 * t + .04, r:uniform(.6, 1.6)), if style == "jungle" then "moss" else r:choice({"w3", "w5"})) end
 		end
 	end
-	for x = s.lo.X + 30, s.hi.X, 74 do                -- streets far below
-		box(m, x, (s.lo.Y + s.hi.Y) / 2, g + .06, 8.5, math.min(330, (s.hi.Y - s.lo.Y) / 2), .1, "paving")
-		box(m, x, (s.lo.Y + s.hi.Y) / 2, g + .1, 6, math.min(330, (s.hi.Y - s.lo.Y) / 2), .1, "asphalt")
-		box(m, x, (s.lo.Y + s.hi.Y) / 2, g + .14, .12, math.min(330, (s.hi.Y - s.lo.Y) / 2), .1, "yellow")
-		for _ = 1, 5 do
-			local lane = r:choice({-1, 1})
-			car(m, x + lane * 3, r:uniform(s.lo.Y + 200, s.hi.Y - 200), g + .2, pi / 2, r:choice(PAINT))
-		end
-	end
-	for _, q in s.spots(22, 9, 60) do tree(m, q[1], q[2], g, r:uniform(1.2, 1.9), r) end
-end
-function Scene.subway(s)
-	local m, r, g = s.m, s.r, s.g
-	for y = -3, 3 do
-		if y ~= 0 then
-			local at = (s.lo.Y + s.hi.Y) / 2 + y * 17
-			for t = -1, 1, 2 do box(m, (s.lo.X + s.hi.X) / 2, at + t * .75, g + .22, math.min(330, (s.hi.X - s.lo.X) / 2), .06, .1, "steel") end
-			box(m, (s.lo.X + s.hi.X) / 2, at, g + .05, math.min(330, (s.hi.X - s.lo.X) / 2), 1.4, .08, "wood")
-		end
-	end
-	for _, q in s.spots(16, 15, 80, 5) do             -- parked trains
-		local paint = r:choice({"red", "blue", "white", "green"})
-		for i = 0, r:randint(0, 2) do carriage(m, CF(q[1] + i * 17.6, q[2], g + .2), paint) end
-	end
-	for _, q in s.spots(20, 24, 100, 5) do            -- sheds with pitched roofs
-		local w, d, h = r:uniform(8, 13), r:uniform(6, 9), r:uniform(5, 14)
-		building(m, q[1], q[2], g, g + 2 * h, w, d, 0, "w" .. r:randint(1, 4), "concrete", 4)
-		m:roof(CF(q[1], q[2], g + 2 * h + 1.8), w + .4, d + .4, 1.8, "dark")
-	end
-	for _, q in s.spots(24, 12, 70) do container(m, q[1], q[2], g, r:choice({0, pi / 2}), r:choice({"red", "blue", "green", "rust", "yellow"})) end
-	for _, q in s.spots(22, 10, 60) do                -- masts that carry the wire
-		post(m, q[1], q[2], g, g + 11, .16, "steel")
-		box(m, q[1] + 1.8, q[2], g + 10.4, 1.8, .07, .07, "steel")
-		box(m, q[1], q[2], g + 7, .25, .2, .5, "dark")
-	end
-	for _, q in s.spots(24, 26, 110) do tree(m, q[1], q[2], g, r:uniform(1.3, 2.2), r) end
-end
-function Scene.crystal(s)
-	local m, r, g = s.m, s.r, s.g
-	for _, q in s.spots(46, 19, 110, 5) do mesa(m, q[1], q[2], g, q[3] + r:uniform(-14, 26), r:uniform(6, 13), r) end
-	for _ = 1, math.floor(18 * s.k) do                -- canyon walls on the horizon
-		local a = r:uniform(0, 2 * pi)
-		mesa(m, (s.lo.X + s.hi.X) / 2 + cos(a) * ((s.hi.X - s.lo.X) / 2 - 60), (s.lo.Y + s.hi.Y) / 2 + sin(a) * ((s.hi.Y - s.lo.Y) / 2 - 60), g, g + r:uniform(60, 110), r:uniform(26, 42), r)
-	end
-	box(m, (s.lo.X + s.hi.X) / 2, s.lo.Y + 210, g + .05, math.min(330, (s.hi.X - s.lo.X) / 2), 9, .08, "water")
-	for _, q in s.spots(34, 8, 70) do
-		if r:random() < .5 then                         -- cactus
-			local h = r:uniform(3, 6)
-			post(m, q[1], q[2], g, g + h, .35, "green")
-			ball(m, q[1], q[2], g + h, .7, .7, .7, "green")
-			box(m, q[1] + .7, q[2], g + h * .5, .7, .22, .22, "green")
-			post(m, q[1] + 1.3, q[2], g + h * .5, g + h * .85, .24, "green")
-		else
-			local e = r:uniform(1, 3)
-			box(m, q[1], q[2], g + e * .4, e, e * .8, e * .6, "w2", r:uniform(0, 3))
-			box(m, q[1] + e, q[2] + e * .4, g + e * .25, e * .6, e * .5, e * .4, "w4", r:uniform(0, 3))
-		end
-	end
-end
-function Scene.storm(s)
-	local m, r, g = s.m, s.r, s.g
-	for _, q in s.spots(26, 22, 100, 6) do            -- halls with saw-tooth roofs
-		local w, d, h = r:uniform(9, 15), r:uniform(7, 11), r:uniform(5, 13)
-		building(m, q[1], q[2], g, g + 2 * h, w, d, 0, "w" .. r:randint(1, 4), "steel", 3)
-		for i = -1, 1 do m:roof(CF(q[1] + i * w * .66, q[2], g + 2 * h + 1.1), w * .32, d, 1.1, "dark") end
-	end
-	for _, q in s.spots(12, 18, 90, 3) do             -- chimneys
-		local h = q[3] + r:uniform(12, 34)
-		m:cyl({q[1], q[2], (g + h) / 2}, 2.2, (h - g) / 2, "w2", 14, 1.5)
-		for i = 1, 2 do post(m, q[1], q[2], h - i * 4, h - i * 4 + 1.4, 1.75, if i == 1 then "red" else "white") end
-	end
-	for _, q in s.spots(16, 16, 80, 3) do             -- tanks
-		local e, h = r:uniform(3, 5), r:uniform(6, 13)
-		post(m, q[1], q[2], g, g + h, e, "white")
-		ball(m, q[1], q[2], g + h, 2 * e, 2 * e, e * .7, "steel")
-		m:ring({q[1], q[2], g + h * .7}, e + .15, .08, "steel", 0, 14, true)
-		box(m, q[1] + e + 3, q[2], g + h * .4, 3, .3, .3, "rust")
-	end
-	for _, q in s.spots(26, 10, 70) do
-		container(m, q[1], q[2], g, 0, r:choice(PAINT))
-		if r:random() < .5 then container(m, q[1] + .4, q[2], g + 2.6, 0, r:choice(PAINT)) end
-	end
-	for _, q in s.spots(5, 26, 70, 6) do              -- cranes
-		local h = q[3] + 26
-		box(m, q[1], q[2], (g + h) / 2, .7, .7, (h - g) / 2, "yellow")
-		box(m, q[1] + 9, q[2], h, 17, .6, .6, "yellow")
-		box(m, q[1] - 7, q[2], h - 1, 1.6, 1, 1, "concrete")
-		box(m, q[1] + 18, q[2], h - 7, .06, .06, 6.5, "dark")
-	end
-	for _, q in s.spots(14, 9, 60) do car(m, q[1], q[2], g, r:uniform(0, 6), r:choice(PAINT)) end
-end
-function Scene.jungle(s)
-	local m, r, g = s.m, s.r, s.g
-	for _, q in s.spots(95, 11, 95) do                -- tall trees, crowns near the path
-		local h, w = q[3] + r:uniform(-9, 9), r:uniform(.45, .85)
-		h = math.max(h, g + 10)
-		post(m, q[1], q[2], g, h, w, "bark")
-		local e = r:uniform(6, 11)
-		ball(m, q[1], q[2], h + 1, e * 1.3, e * 1.2, e * .62, "leaf")
-		ball(m, q[1] + e * .36, q[2] + e * .2, h - 1.4, e * .8, e * .8, e * .42, "leaf2")
-		ball(m, q[1] - e * .34, q[2] - e * .24, h + 2.6, e * .8, e * .8, e * .46, "leaf2")
-	end
-	for _, q in s.spots(9, 30, 90, 8) do              -- stepped temples
-		local w = r:uniform(9, 14)
-		for i = 0, 4 do box(m, q[1], q[2], g + 2.4 + i * 4.8, w * (1 - i * .17), w * (1 - i * .17), 2.4, if i % 2 == 0 then "w1" else "w3") end
-		box(m, q[1], q[2], g + 26, w * .22, w * .22, 2, "w2")
-		box(m, q[1] + w * .5, q[2], g + 12, w * .52, 1.6, .3, "w3")
-	end
-	for _, q in s.spots(24, 10, 60) do                -- broken columns
-		local h = r:uniform(6, 20)
-		post(m, q[1], q[2], g, g + h, .9, "w3")
-		box(m, q[1], q[2], g + .5, 1.4, 1.4, .5, "w1")
-		if r:random() < .5 then box(m, q[1], q[2], g + h + .4, 1.35, 1.35, .4, "w1") end
-	end
-	box(m, (s.lo.X + s.hi.X) / 2, s.lo.Y + 235, g + .05, math.min(330, (s.hi.X - s.lo.X) / 2), 11, .08, "water")
-	for _, q in s.spots(40, 7, 60) do ball(m, q[1], q[2], g + .6, r:uniform(2, 5), r:uniform(2, 5), r:uniform(1.6, 3), r:choice({"leaf", "leaf2"})) end
-end
-function Scene.coaster(s)
-	local m, r, g = s.m, s.r, s.g
-	for i, q in s.spots(4, 42, 90, 12) do             -- big wheels
-		local R, z = 17, g + 21
-		m:ring({q[1], q[2], z}, R, .3, "white", i, 24)
-		m:ring({q[1], q[2], z}, R * .86, .16, "white", i, 24)
-		for a = 0, 5 do m:put("box", CF(q[1], q[2], z) * rz(i) * CFrame.fromAxisAngle(V(1, 0, 0), a * pi / 6), V(.16, 2 * R, .16), "steel") end
-		for a = 0, 11 do
-			local l = R * cos(a * pi / 6)
-			box(m, q[1] - l * sin(i), q[2] + l * cos(i), z + R * sin(a * pi / 6) - 1.1, .9, .9, .9, PAINT[a % 5 + 1], i)
-		end
-		for t = -1, 1, 2 do rodTo(m, q[1] + 2 * cos(i) - t * 9 * sin(i), q[2] + 2 * sin(i) + t * 9 * cos(i), g, q[1] + cos(i), q[2] + sin(i), z, .4) end
-	end
-	for _, q in s.spots(26, 13, 80, 2) do             -- striped tents and stalls
-		local e, h = r:uniform(3.5, 6.5), r:uniform(3, 4.5)
-		post(m, q[1], q[2], g, g + h, e, "w4")
-		m:cyl({q[1], q[2], g + h + 1.8}, e * 1.15, 1.8, r:choice({"red", "blue", "yellow", "green"}), 12, .3)
-		post(m, q[1], q[2], g + h + 3.6, g + h + 6, .08, "steel")
-		box(m, q[1] + .8, q[2], g + h + 5.6, .8, .04, .4, "red")
-	end
-	for _, q in s.spots(16, 22, 90, 3) do             -- park buildings
-		local w, d, h = r:uniform(5, 9), r:uniform(5, 7), r:uniform(4, 9)
-		building(m, q[1], q[2], g, g + 2 * h, w, d, 0, "w" .. r:randint(1, 4), "white", 4)
-		m:roof(CF(q[1], q[2], g + 2 * h + 1.6), w + .5, d + .5, 1.6, r:choice({"red", "blue", "green"}))
-	end
-	for i, q in s.spots(3, 55, 95, 14) do             -- a wooden coaster in the distance
-		local pts = {}
-		for a = 0, 20 do pts[a + 1] = {q[1] + (a - 10) * 7 * cos(i * 2), q[2] + (a - 10) * 7 * sin(i * 2), g + 15 + 11 * sin(a * .9 + i)} end
-		m:tube(pts, .4, "red", 6)
-		for a = 1, 21, 2 do post(m, pts[a][1], pts[a][2], g, pts[a][3], .18, "white") end
-	end
-	for _, q in s.spots(60, 8, 90) do tree(m, q[1], q[2], g, r:uniform(1.1, 2.1), r) end
-	box(m, (s.lo.X + s.hi.X) / 2, (s.lo.Y + s.hi.Y) / 2 - 14, g + .04, math.min(330, (s.hi.X - s.lo.X) / 2), 4, .06, "paving")
-end
-function Scene.volcano(s)
-	local m, r, g = s.m, s.r, s.g
-	for _, q in s.spots(18, 24, 95, 6) do             -- mill halls
-		local w, d, h = r:uniform(9, 15), r:uniform(8, 11), r:uniform(8, 18)
-		building(m, q[1], q[2], g, g + 2 * h, w, d, 0, "w" .. r:randint(1, 4), "steel", 4)
-		m:roof(CF(q[1], q[2], g + 2 * h + 2), w + .3, d + .3, 2, "dark")
-	end
-	for _, q in s.spots(16, 18, 90, 3) do             -- stacks
-		local h = q[3] + r:uniform(10, 40)
-		m:cyl({q[1], q[2], (g + h) / 2}, 2.6, (h - g) / 2, r:choice({"w1", "w2", "w3"}), 14, 1.6)
-		post(m, q[1], q[2], h - 1.2, h, 1.95, "dark")
-	end
-	for _, q in s.spots(12, 17, 80, 4) do             -- blast furnaces, open at the top
-		local h = q[3] + r:uniform(-6, 10)
-		post(m, q[1], q[2], g, h - 4, 3.6, "w3")
-		m:cyl({q[1], q[2], h - 2}, 3.6, 2, "w2", 14, 2.4)
-		for i = 1, 3 do m:ring({q[1], q[2], g + (h - 4 - g) * i / 4}, 3.8, .18, "steel", 0, 14, true) end
-		post(m, q[1], q[2], h, h + .1, 2.1, "molten")
-		rodTo(m, q[1] + 3, q[2], h - 3, q[1] + 10, q[2] + 2, g, .5)
-	end
-	for _ = 1, 3 do                                   -- channels of molten steel
-		box(m, (s.lo.X + s.hi.X) / 2, r:uniform(s.lo.Y + 190, s.hi.Y - 190), g + .06, math.min(330, (s.hi.X - s.lo.X) / 2), 2.4, .1, "molten")
-	end
-	for _, q in s.spots(6, 24, 60, 5) do              -- ladle cranes
-		local h = q[3] + 16
-		for t = -1, 1, 2 do box(m, q[1], q[2] + t * 9, (g + h) / 2, .6, .6, (h - g) / 2, "yellow") end
-		box(m, q[1], q[2], h, .8, 10, .8, "yellow")
-		box(m, q[1], q[2], h - 5, .08, .08, 4.5, "dark")
-		m:cyl({q[1], q[2], h - 11}, 1.6, 1.6, "w2", 12, 2)
-	end
-	for _, q in s.spots(22, 10, 70) do box(m, q[1], q[2], g + 1, r:uniform(1.5, 4), r:uniform(1.5, 3), r:uniform(.8, 2), r:choice({"rust", "steel", "w2"}), r:uniform(0, 3)) end
 end
 return Real

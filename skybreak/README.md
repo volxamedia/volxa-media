@@ -42,6 +42,8 @@ movement, runner, music and sounds, with touch buttons, controllers and keyboard
 The Roblox version differs from the others in three ways:
 - You run as your own Roblox avatar. NOVA stands in if it cannot load, and **Runner** in the menu switches between them.
 - Levels 1 to 70 are ordinary places in daylight (`roblox/src/Real.luau`). The neon starts at level 71.
+- The surroundings are its own: `roblox/src/Kit.luau` has the buildings, vehicles, trees and people, and `Scenery.luau` lays out
+  each world with them, up to about 8,000 parts a level. Phones get half. **Settings > Scenery** changes the amount.
 - It is harder: `tools/harden.py` narrows platforms, speeds up machines and chasers and makes more floors crumble, and keeps a
   change only if the bot can still finish the level and every shortcut (`roblox/levels_hard.json`). Run it after changing the
   levels and before the build.

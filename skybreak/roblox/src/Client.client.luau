@@ -118,7 +118,7 @@ function G:load(n)
 	self.pal = Art.PALETTES[self.style]
 	self.trim, self.accent = col(self.pal.trim), col(self.pal.accent)
 	if self.view then self.view:destroy() end
-	self.view = Build.load(lv, self.style, ({.3, .6, 1})[set.quality + 1] * (if Input.device == "touch" then .6 else 1))
+	self.view = Build.load(lv, self.style, ({.3, .6, 1})[set.quality + 1] * (if Input.device == "touch" then .5 else 1))
 	local real = Build.real(self.style)
 	self.real, glow.Enabled = real, not real
 	glow.Color = self.trim
