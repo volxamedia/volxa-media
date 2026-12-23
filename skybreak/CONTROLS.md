@@ -27,6 +27,18 @@
 The controller and touch columns are for the browser and Roblox versions. On Roblox, slide with C, Ctrl or right click;
 pause with P (the controller's View button). Restart at checkpoint on a controller is a click of the right stick.
 
+**Parkour Tag, lobby and character (Roblox only)**
+
+| Action | Keyboard and mouse | Controller | Touch |
+|---|---|---|---|
+| Lunge when you are the tagger, juke when you run | F or left click | LB / L1 | LUNGE / JUKE |
+| Quick Play | T, or step on a pad | click the right stick | QUICK PLAY button |
+| Use what you stand at (levels, shop, upgrades, balcony) | E | RT / R2 or Y / △ | the button that appears |
+| Character and upgrades | K | in the menu | CHARACTER button |
+| Menu | P or Tab | View / Share | II |
+
+Sprinting, dashing, lunging and juking use stamina in a tag match. Levels 1 to 100 have no stamina.
+
 **Shop keys (Roblox only)**
 
 | Action | Keyboard | Controller | Touch |

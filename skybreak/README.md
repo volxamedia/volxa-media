@@ -32,7 +32,7 @@ movement, runner, music and sounds, with touch buttons, controllers and keyboard
 
 `roblox/SKYBREAK.rbxl` is the whole game as a Roblox place: all 100 levels, for computer, phone, tablet, controller and console.
 
-1. Open it in Roblox Studio and press **Play**. The place looks empty until then: each level is built when it loads.
+1. Open it in Roblox Studio and press **Play**. The place looks empty until then: the lobby, maps and levels are built when needed.
 2. To put it online: **File > Publish to Roblox As**, and pick a new experience. It stays private until you change that.
 3. Saving works in the published game. For saving inside Studio too, turn on *Studio Access to API Services* in the
    experience's security settings.
@@ -40,8 +40,11 @@ movement, runner, music and sounds, with touch buttons, controllers and keyboard
    Upload them as audio, put their ids in the `ReplicatedStorage > Skybreak > Config` script, and allow the experience to use them.
 
 5. Shop: `roblox/SHOP_SETUP.md` lists the products and passes to create and where their ids go.
+6. Parkour Tag: set the server size to 40 on the Creator Dashboard. `roblox/TAG_SETUP.md` explains this and lists every script.
 
 The Roblox version differs from the others in these ways:
+- It opens in a lobby. The main game is **Parkour Tag**: ten pads for 2 to 6 players, ten maps, character levels with five stats.
+  The rules and numbers are in `roblox/src/TagConfig.luau` and `LevelConfig.luau`. The 100 levels are behind the portal on the left.
 - It has coins, a shop with boosts and passes, trail effects, and shows other runners on the same level.
 - You run as your own Roblox avatar. NOVA stands in if it cannot load, and **Runner** in the menu switches between them.
 - Levels 1 to 70 are ordinary places in daylight (`roblox/src/Real.luau`). The neon starts at level 71.

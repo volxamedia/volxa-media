@@ -99,16 +99,79 @@ local function airParts(parts)
 	end
 end
 local ShopUi = R.require(R.game:GetService("ReplicatedStorage").Skybreak.ShopUi)
-local shots = {}
+local shots, crowd = {}, nil
 for i = 6, #a do
 	local n, what = a[i]:match("^(%d+):(.+)$")
 	n = tonumber(n)
 	local r
+	-- 0:<screen>, 0:at_x_y_z_yaw, 0:pad, or 0:tag_<map>_<players>_<vote|run|chase|watch|podium>: the lobby and Parkour Tag
+	if n == 0 then
+		local RS, SSS = R.game:GetService("ReplicatedStorage"), R.game:GetService("ServerScriptService")
+		local Tag, Lobby = R.require(SSS.TagServer), R.require(RS.Skybreak.Lobby)
+		crowd = crowd or {}
+		for i = #crowd + 1, 5 do crowd[i] = R.join("P" .. i + 1) end
+		local function ask(p, ...) R.as = p RS.Remotes.Tag:FireServer(...) R.as = nil end
+		local function move(p, x, y, z, yaw, st) R.as = p RS.Remotes.Move:FireServer(x, y, z, yaw, 1, st) R.as = nil end
+		local function run(k, f) for i = 1, k do if f then f(i) end R.frame(1 / 60) R.signal("RunService.Heartbeat"):Fire(1 / 60) end end
+		R.world.keep = true
+		if G.match then ask(R.player, "quit") run(3) end
+		if G.mode ~= "lobby" then G:home() end
+		G.shop.char = {v = 2, level = 14, xp = 1900, total = 9000, resets = 1, stats = {speed = 4, stamina = 2, agility = 3, movement = 1, skills = 2}}
+		G.shop.coins = 2140
+		local q = what:split("_")
+		if q[1] == "tag" then
+			local k, size = tonumber(q[2]), tonumber(q[3])
+			local list = {R.player}
+			for i = 1, size - 1 do list[i + 1] = crowd[i] ask(crowd[i], "lobby") end
+			local m = Tag.begin(list)
+			m.options[2] = k m.dirty = true
+			run(3)
+			for i, p in list do if q[4] ~= "vote" or i > 1 and i < 4 then ask(p, "vote", if i == 3 then 1 else 2) end end
+			run(5)
+			if q[4] ~= "vote" then
+				if q[4] ~= "chase" then m.turns[1], m.turns[2] = crowd[1].FakeUserId, G.me else m.turns[1] = G.me end
+				while m.state ~= "play" do run(1) end
+				local t = 0
+				local function near(i) return function() end end
+				run(60 * (tonumber(q[5]) or 2), function(i)
+					G.auto = function(inp) inp:clear() inp.wx, inp.wy, inp.held = math.cos(G.yaw), math.sin(G.yaw), true end
+					for j = 1, size - 1 do                          -- the others run in front, so they can be seen
+						local a = G.yaw + (j - size / 2) * .28
+						local d = 4 + j * 1.1
+						d = math.min(d, G.w:raycast({G.p.x, G.p.y, G.p.z}, {math.cos(a), math.sin(a), 0}, d, .3))
+						local x, y = G.p.x + math.cos(a) * d, G.p.y + math.sin(a) * d
+						if i % 4 == 0 then m.p[crowd[j].FakeUserId].hist = {{G.now(), x, y, .9}} move(crowd[j], x, y, 0, G.yaw + .4 * (j - 2), 1) end
+					end
+				end)
+				if q[4] == "watch" then
+					m.p[m.tagger].hist = {{G.now(), G.p.x + .8, G.p.y, G.p.z}} m.p[G.me].hist = {{G.now(), G.p.x, G.p.y, G.p.z}}
+					ask(crowd[1], "tag", G.me, Tag.now())
+					run(90, function(i) for j = 1, size - 1 do local h = m.p[crowd[j].FakeUserId].hist h = h[#h] if i % 4 == 0 then move(crowd[j], h[2] + .1, h[3], h[4] - .9, 0, 1) end end end)
+				elseif q[4] == "podium" then
+					m.p[G.me].tags, m.rounds[1].tags = 2, {}
+					m.rounds[2] = {tagger = G.me, tags = {{crowd[1].FakeUserId, 6.2}, {crowd[2].FakeUserId, 14.8}}, survive = {}, runners = {}}
+					m.turns = {} m:close(G.now()) run(200)
+				end
+			end
+		elseif q[1] == "at" then
+			G.p.here = {pos = {tonumber(q[2]), tonumber(q[3]), tonumber(q[4])}, yaw = tonumber(q[5]), g = 1}
+			G.p:spawn() G.p.here = nil G:look0()
+			if q[6] then G.pitch = tonumber(q[6]) end
+			run(50)
+		elseif q[1] == "pad" then
+			for i = 1, 3 do ask(crowd[i], "lobby") move(crowd[i], Lobby.PADS[6].x + i * .8 - 1.5, Lobby.PADS[6].y + .8, 0, 2, 1) end
+			run(5) G:press("quick") run(60)
+		else G:go(what) run(40) end
+		n = nil
+	end
 	for _, q in runs do if q.n == n then r = q end end
-	R.world.keep = true
-	G:load(n)
-	R.world.keep = false
-	G:play(n)
+	if n then
+		R.world.keep = true
+		G:load(n)
+		R.world.keep = false
+		G:play(n)
+	end
+	if n then
 	local want, held = what:match("^~(%a+)"), 0          -- ~slide, ~roll, ~bars: the first time that move is in full swing
 	local k, idle, secs = 0, 12, if want then 60 else tonumber(what)
 	G.auto = function(inp)
@@ -153,10 +216,11 @@ for i = 6, #a do
 		R.world.keep = true
 		for _ = 1, 330 do R.frame(1 / 60) air(1 / 60) end
 	elseif not secs then G:go(what) for _ = 1, 30 do R.frame(1 / 60) end end
+	end
 	R.world.keep = true
 	air(1 / 60)
-	for _, g in G.view.cps do g.shown = false end
-	for _, o in G.view.movers do o.set = false o.g.shown = false end
+	for _, g in G.view.cps or {} do g.shown = false end
+	for _, o in G.view.movers do o.set, o.still = false, nil o.g.shown = false end
 	R.frame(1 / 60)
 	R.world.keep = false
 	local cam = R.game.Workspace:FindFirstChildOfClass("Camera")
@@ -165,9 +229,13 @@ for i = 6, #a do
 	shot.amb, shot.fog, shot.sky, shot.clock, shot.bright = c3(L.Ambient), c3(L:FindFirstChildOfClass("Atmosphere").Color), c3(L:FindFirstChildOfClass("Atmosphere").Decay), L.ClockTime, L.Brightness
 	shot.dens, shot.tint = L:FindFirstChildOfClass("Atmosphere").Density, c3(L:FindFirstChildOfClass("ColorCorrectionEffect").TintColor)
 	for _, f in {G.view.folder, R.game.Workspace.Stage} do
+		-- signs: drawn by the renderer as flat boards with their words
 		for _, p in f:GetDescendants() do
 			if p:IsA("BasePart") and p.Transparency < .98 then
 				local shape = if p.ClassName == "MeshPart" then "box" elseif p.ClassName == "WedgePart" then "wedge" elseif p:FindFirstChildOfClass("SpecialMesh") then "ball" else ({Ball = "ball", Cylinder = "cyl", Block = "box"})[p.Shape.Name]
+				local g = p:FindFirstChildOfClass("SurfaceGui") or p:FindFirstChildOfClass("BillboardGui")
+				local l = g and g:FindFirstChildOfClass("Frame") and g:FindFirstChildOfClass("Frame"):FindFirstChildOfClass("TextLabel")
+				if l then shot.signs = shot.signs or {} table.insert(shot.signs, {{p.CFrame:GetComponents()}, {p.Size.X, p.Size.Y}, l.Text, c3(l.TextColor3)}) end
 				table.insert(shot.parts, {shape, {p.CFrame:GetComponents()}, {p.Size.X, p.Size.Y, p.Size.Z}, c3(p.Color), p.Material.Name, p.Transparency})
 			end
 		end

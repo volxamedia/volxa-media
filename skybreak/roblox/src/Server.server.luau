@@ -6,6 +6,8 @@ local HttpService, RS = game:GetService("HttpService"), game:GetService("Replica
 local Market, Run = game:GetService("MarketplaceService"), game:GetService("RunService")
 local Shared = RS:WaitForChild("Skybreak")
 local Index = HttpService:JSONDecode(require(Shared.Index))
+local Levels, Lobby, Leveling = require(Shared.LevelConfig), require(Shared.Lobby), require(script.Parent.Leveling)
+local Saves, TagServer, Boards = require(script.Parent.Saves), require(script.Parent.TagServer), require(script.Parent.Boards)
 local Economy, Score, Shop, FxConfig = require(script.Parent.Economy), require(Shared.Score), require(Shared.ShopConfig), require(Shared.EffectsConfig)
 
 local remotes = Instance.new("Folder")
@@ -13,20 +15,19 @@ remotes.Name = "Remotes"
 local function make(class, name) local r = Instance.new(class) r.Name = name r.Parent = remotes return r end
 local Load, Ghost, Finish, Set = make("RemoteFunction", "Load"), make("RemoteFunction", "Ghost"), make("RemoteEvent", "Finish"), make("RemoteEvent", "Set")
 local RunEvent, ShopCall, State, Move = make("RemoteEvent", "Run"), make("RemoteFunction", "Shop"), make("RemoteEvent", "State"), make("UnreliableRemoteEvent", "Move")
+local TagCall = make("RemoteEvent", "Tag")
 remotes.Parent = RS
 
-local store, ghosts
-pcall(function()
-	store, ghosts = DataStores:GetDataStore("SkybreakSave1"), DataStores:GetDataStore("SkybreakGhost1")
-end)
+local ghosts
+pcall(function() ghosts = DataStores:GetDataStore("SkybreakGhost1") end)
 
 local SETTINGS = {mouse = {1, .2, 3}, shake = {1, 0, 1.5}, tilt = {1, 0, 1.5}, fov = {1, .8, 1.25}, sfx = {.8, 0, 1}, music = {.6, 0, 1}, big = {1, .7, 1.4},
-	quality = {2, 0, 2}, others = {2, 0, 2}, assist = {true}, invert = {false}, avatar = {true}, ghost = {true}, all = {false}}
+	quality = {2, 0, 2}, others = {2, 0, 2}, assist = {true}, invert = {false}, avatar = {true}, ghost = {true}, all = {false}, stats = {true}, effects = {1, 0, 1}}
 local function fresh()
 	local s = {}
 	for k, v in SETTINGS do s[k] = v[1] end
 	local d = Economy.fresh()
-	for k, v in {unlocked = 1, last = 1, best = {}, gems = {}, score = {}, jacket = 1, trail = 1, settings = s} do d[k] = v end
+	for k, v in {unlocked = 1, last = 1, best = {}, gems = {}, score = {}, jacket = 1, trail = 1, settings = s, wins = 0, tagged = 0, char = Leveling.fresh(), day = {n = 0, won = false, coins = {}, seen = {}}} do d[k] = v end
 	return d
 end
 local function number(v, lo, hi) return type(v) == "number" and v == v and v >= lo and v <= hi end
@@ -42,7 +43,7 @@ local function deep(t)
 	return o
 end
 
--- live[player] = {d: the save, safe: may be written, id: this visit, pass: game passes owned, run: the level being played, ...}
+-- live[player] = {d: the save, safe: may be written, profile: their ProfileStore session, pass: game passes owned, run: the level being played, ...}
 local live, loading = {}, {}
 local function retry(f)
 	for i = 1, 3 do
@@ -54,36 +55,17 @@ local function retry(f)
 end
 
 -- ------------------------------------------------------------------ saving
--- The save carries the id of the visit that holds it. A server that lost its hold can no longer write over newer
--- progress, and a receipt is always stored in the same write as its reward.
-local STALE = 200                                -- seconds after which a crashed server's hold is ignored
-local function write(plr, q, d, last)
-	local lost
-	local ok = retry(function()
-		lost = false
-		store:UpdateAsync("p" .. plr.UserId, function(old)
-			local l = type(old) == "table" and old.lock
-			if type(old) == "table" and not (l and l.id == q.id) then lost = true return nil end      -- someone newer has it
-			local doc = deep(d)
-			doc.lock = if last then nil else {id = q.id, t = os.time()}
-			return doc, {plr.UserId}
-		end)
-	end)
-	if lost then q.safe = false end
-	return ok and not lost
-end
-local function hold(q) while q.busy do task.wait(.05) end q.busy = true end
+-- ProfileStore holds each save for one server at a time and writes it every few minutes; q.d is its live table.
 local function save(plr, last)
 	local q = live[plr]
-	if not q then return end
-	hold(q)
-	if q.closed then q.busy = false return end
-	if last then q.closed = true end
-	if q.safe then
+	if not q or q.closed or not q.profile then return end
+	if last then
+		q.closed = true
+		q.profile:EndSession()
+	elseif q.profile:IsActive() then
 		q.dirty = false
-		if not write(plr, q, q.d, last) then q.dirty = true end
+		q.profile:Save()
 	end
-	q.busy = false
 end
 local function show(plr, q)
 	local d = q.d
@@ -91,16 +73,20 @@ local function show(plr, q)
 	if not l then
 		l = Instance.new("Folder")
 		l.Name = "leaderstats"
-		for _, n in {"Level", "Shards", "Coins"} do
+		for _, n in {"Level", "Wins", "Shards", "Coins"} do
 			local v = Instance.new("IntValue")
 			v.Name, v.Parent = n, l
 		end
 		l.Parent = plr
 	end
-	l.Level.Value, l.Shards.Value, l.Coins.Value = d.unlocked, #d.gems, d.coins
+	l.Level.Value, l.Wins.Value, l.Shards.Value, l.Coins.Value = d.char.level, d.wins, #d.gems, d.coins
 	if d.fxOn ~= "" and q.passed and not Economy.owns(d, d.fxOn, q.pass) then d.fxOn = "" end
 	plr:SetAttribute("Effect", if Economy.EFFECT[d.fxOn] and Economy.owns(d, d.fxOn, q.pass) then d.fxOn else "")
 	plr:SetAttribute("VIP", q.pass.vip == true)
+	plr:SetAttribute("Char", d.char.level)
+	local full = {}                               -- maxed stats show as an aura
+	for _, s in Levels.STATS do if d.char.stats[s.key] >= Levels.STAT_MAX then full[#full + 1] = s.key end end
+	plr:SetAttribute("Aura", table.concat(full, ","))
 end
 
 -- ------------------------------------------------------------------ the run: what is being played, and for how long
@@ -121,7 +107,8 @@ end
 local function view(q)
 	local d = q.d
 	return {coins = d.coins, fx = table.clone(d.fx), fxOn = d.fxOn, boosts = table.clone(d.boosts), shields = d.shields, flags = d.flags, skips = d.skips, speedOn = d.speedOn,
-		pass = table.clone(q.pass), safe = q.safe, unlocked = d.unlocked}
+		pass = table.clone(q.pass), safe = q.safe, unlocked = d.unlocked,
+		char = deep(d.char), wins = d.wins, found = table.clone(Leveling.today(d).coins)}
 end
 local function push(plr, q, what, info)
 	show(plr, q)
@@ -131,12 +118,17 @@ RunEvent.OnServerEvent:Connect(function(plr, what, v)
 	local q = live[plr]
 	if not q then return end
 	tick(q)
+	if q.match then return end
 	if what == "start" and whole(v, 1, 100) and (v <= q.d.unlocked or q.d.settings.all) then
 		q.run = {n = v, played = 0, on = true, assist = false}
 		q.d.last = v
 		q.dirty = true
+		TagServer.quit(plr)
+		q.lobby, q.pose = false, nil
 	elseif what == "play" and q.run then q.run.on = v == true
-	elseif what == "leave" then q.run, q.pose = nil, nil
+	elseif what == "leave" then
+		q.run = nil
+		if not q.lobby then q.pose = nil end
 	end
 end)
 
@@ -164,28 +156,20 @@ local function receipt(info)
 	local q = plr and visit(plr)
 	if not q then return false end               -- gone: Roblox asks again on their next visit
 	local id = tostring(info.PurchaseId)
-	hold(q)
-	local got
-	local ok, why = pcall(function()
-		if q.closed or not q.safe then return end
-		if q.d.receipts[id] then got = "again" return end
+	if q.closed or not q.safe then return false end
+	local got = "again"
+	if not q.d.receipts[id] then                  -- the reward and its PurchaseId go into the save in the same moment
 		tick(q)
-		local d = deep(q.d)
-		Economy.grant(d, reward)
-		d.receipts[id] = reward
-		if write(plr, q, d) then
-			got = Economy.grant(q.d, reward)          -- the live copy may have earned coins meanwhile, so add rather than replace
-			q.d.receipts[id] = reward
-		end
-	end)
-	q.busy = false
-	if not ok then warn("SKYBREAK shop: " .. tostring(why)) end
-	if not got then return false end
+		got = Economy.grant(q.d, reward)
+		q.d.receipts[id] = reward
+	end
+	local kept = Saves.confirm(q.profile, function(d) return type(d) == "table" and type(d.receipts) == "table" and d.receipts[id] ~= nil end)
+	if live[plr] ~= q then return kept end
 	if got ~= "again" then
 		push(plr, q, "got", {reward = reward, as = got})
 		if reward == "skip" then useSkip(plr, q) end      -- no level to skip right now: it stays as a free skip
 	end
-	return true
+	return kept                                   -- not stored yet: Roblox asks again, and the PurchaseId keeps it from being given twice
 end
 Market.ProcessReceipt = function(info)
 	local ok, done = pcall(receipt, info)
@@ -230,6 +214,7 @@ end)
 local ACT = {}
 function ACT.robux(plr, q, key)                   -- opens the purchase window, only ever because the player pressed a button
 	if not q.safe then return false, "The shop is closed: your save could not be loaded" end
+	if q.match then return false, "The shop opens again after the match" end
 	local kind, k = key:match("^(%a+):(%w+)$")
 	local item = kind == "product" and Economy.PRODUCT[k] or kind == "pass" and Economy.PASS[k] or kind == "fx" and Economy.EFFECT[k]
 	if not item or item.id == 0 then return false, "Coming soon" end
@@ -274,6 +259,32 @@ function ACT.speed(_, q)
 	q.d.speedOn, q.dirty = not q.d.speedOn, true
 	return true
 end
+-- character levels: points are only ever spent here
+function ACT.upgrade(_, q, key)
+	if q.match then return false, "Not during a match" end
+	local want = {}
+	for n in key:gmatch("[^,]+") do table.insert(want, tonumber(n) or -1) end
+	local ok, why = Leveling.spend(q.d.char, want)
+	if ok then q.dirty = true end
+	return ok, why
+end
+function ACT.reset(_, q)
+	if q.match then return false, "Not during a match" end
+	local ok, why = Leveling.reset(q.d)
+	if ok then q.dirty = true end
+	return ok, why
+end
+function ACT.found(_, q, key)                     -- a hidden coin in the lobby
+	local i = tonumber(key)
+	local c, z = i and Lobby.COINS[i], q.pose
+	if not c or not q.lobby or not z or (z[2] - c[1]) ^ 2 + (z[3] - c[2]) ^ 2 + (z[4] - c[3]) ^ 2 > 25 then return false, "Come closer" end
+	local day = Leveling.today(q.d)
+	if day.coins[tostring(i)] then return false, "Already found today" end
+	day.coins[tostring(i)] = true
+	q.d.coins += Lobby.COIN_VALUE
+	q.dirty = true
+	return true
+end
 ShopCall.OnServerInvoke = function(plr, act, key)
 	local q = live[plr]
 	if not q or not ACT[act] or type(key) ~= "string" or #key > 40 then return {ok = false, why = "Try again in a moment"} end
@@ -307,35 +318,30 @@ end
 local function open(plr)
 	if live[plr] or loading[plr] then return end
 	loading[plr] = true
-	local d, ok, old, id = fresh(), false, nil, HttpService:GenerateGUID(false)
-	for try = 1, 6 do                             -- the last server may still be saving: give it a moment, then go ahead
-		local held
-		ok = store ~= nil and retry(function()
-			held, old = false, nil
-			store:UpdateAsync("p" .. plr.UserId, function(s)
-				local l = type(s) == "table" and s.lock
-				held = l and l.id ~= id and os.time() - (l.t or 0) < STALE and try < 6
-				if held then return nil end
-				old = if type(s) == "table" then deep(s) else nil
-				local doc = if type(s) == "table" then s else fresh()
-				doc.lock = {id = id, t = os.time()}
-				return doc, {plr.UserId}
-			end)
-		end)
-		if not held or not plr.Parent then break end
-		task.wait(3)
+	local q
+	local profile, old = Saves.open(plr, function()      -- let go of: another server has it, or this one is closing
+		if q then q.safe = false end
+	end)
+	local d = fresh()
+	if profile then
+		if profile.Data.moved then old = profile.Data end
+		if type(old) == "table" then
+			for k, v in d do if k ~= "settings" and k ~= "boosts" and k ~= "char" and type(old[k]) == type(v) then d[k] = old[k] end end
+			for k, v in old.settings or {} do setting(d.settings, k, v) end
+			for k in d.boosts do if old.boosts and number(old.boosts[k], 0, 1e8) then d.boosts[k] = old.boosts[k] end end
+			for k in d.best do d.done[k] = true end      -- saves from before coins existed
+			d.char = Leveling.convert(old.char, d.done)
+		end
+		d.moved = true
+		profile.Data = d
 	end
-	if ok and type(old) == "table" then
-		for k, v in d do if k ~= "settings" and k ~= "boosts" and type(old[k]) == type(v) then d[k] = old[k] end end
-		for k, v in old.settings or {} do setting(d.settings, k, v) end
-		for k in d.boosts do if old.boosts and number(old.boosts[k], 0, 1e8) then d.boosts[k] = old.boosts[k] end end
-		for k in d.best do d.done[k] = true end      -- saves from before coins existed
-	end
-	local q = {d = d, safe = ok, id = id, dirty = false, since = os.clock(), at = os.clock(), pass = {}}      -- a failed load is never written back
+	-- without a profile the player can play, but nothing is written
+	q = {d = d, safe = profile ~= nil and profile:IsActive() and Saves.real(), profile = profile, dirty = false, since = os.clock(), at = os.clock(), pass = {}}
 	passes(plr, q)
 	loading[plr] = nil
 	live[plr] = q
 	if not plr.Parent then save(plr, true) live[plr] = nil return end
+	if profile and old ~= profile.Data then profile:Save() end      -- a new or moved save is written straight away
 	show(plr, q)
 	if q.unsure then
 		task.delay(30, function()                  -- Roblox could not say which passes they own: ask once more
@@ -351,7 +357,7 @@ Load.OnServerInvoke = function(plr)
 	local q = visit(plr)
 	if not q then return nil end
 	local d = table.clone(q.d)
-	d.receipts, d.lock = nil, nil
+	d.receipts, d.lock, d.day = nil, nil, nil
 	return HttpService:JSONEncode({d = d, safe = q.safe, shop = view(q)})
 end
 Ghost.OnServerInvoke = function(plr, n)
@@ -394,6 +400,8 @@ local function finish(plr, q, n, t, gem, style, ghost, combo, deaths)
 	p.double, p.first, p.found, p.assist, p.best = Economy.doubled(d, q.pass), first, found, r.assist, best
 	p.coins = Score.coins(n, p.rank, first, found, p.double)
 	d.coins += p.coins
+	p.xp = Levels.parkour(n, first)
+	p.ups = Leveling.add(d.char, p.xp)
 	return p
 end
 Finish.OnServerEvent:Connect(function(plr, n, ...)
@@ -422,61 +430,86 @@ end)
 -- ------------------------------------------------------------------ other runners on the same level
 Move.OnServerEvent:Connect(function(plr, x, y, z, yaw, g, state)
 	local q = live[plr]
-	if not q or not q.run then return end
+	if not q or not (q.run or q.lobby or q.match) then return end
 	if number(x, -1e5, 1e5) and number(y, -1e5, 1e5) and number(z, -1e5, 1e5) and number(yaw, -10, 10) and (g == 1 or g == -1) and whole(state, 0, 40) then
-		q.pose = {plr.UserId, x, y, z, yaw, g, state}
+		local pose = {plr.UserId, x, y, z, yaw, g, state, TagServer.now()}
+		if q.run or TagServer.moved(plr, q, pose) then q.pose = pose end
 	end
 end)
-local wait10 = 0
-Run.Heartbeat:Connect(function(dt)
-	wait10 += dt
-	if wait10 < .1 then return end
-	wait10 = 0
-	local on = {}
-	for p, q in live do
-		if q.pose and q.run then
-			on[q.run.n] = on[q.run.n] or {}
-			table.insert(on[q.run.n], {p, q})
-		end
-	end
-	for _, list in on do
-		if #list > 1 then
-			for _, a in list do
-				local near, at = {}, a[2].pose
-				for _, b in list do
-					if b ~= a then
-						local o = b[2].pose
-						table.insert(near, {(o[2] - at[2]) ^ 2 + (o[3] - at[3]) ^ 2 + (o[4] - at[4]) ^ 2, o})
-					end
-				end
-				table.sort(near, function(u, v) return u[1] < v[1] end)
-				local out = {}
-				for i = 1, math.min(8, #near) do out[i] = near[i][2] end
-				Move:FireClient(a[1], out)
+local function relay(list, most)                  -- list: players who can see each other
+	for _, a in list do
+		local near, at = {}, a[2].pose
+		for _, b in list do
+			local o = b[2].pose
+			if b ~= a and o and not (b[2].match and b[2].match.p[b[1].UserId].out) then
+				table.insert(near, {if at then (o[2] - at[2]) ^ 2 + (o[3] - at[3]) ^ 2 + (o[4] - at[4]) ^ 2 else 0, o})
 			end
 		end
+		if #near > 0 then
+			table.sort(near, function(u, v) return u[1] < v[1] end)
+			local out = {}
+			for i = 1, math.min(most, #near) do out[i] = near[i][2] end
+			Move:FireClient(a[1], out)
+		end
 	end
+end
+local wait20, turn = 0, 0
+Run.Heartbeat:Connect(function(dt)
+	wait20 += dt
+	if wait20 < .05 then return end
+	TagServer.step(wait20)
+	wait20 = 0
+	turn += 1
+	local on = {}
+	for p, q in live do
+		local m = q.match or q.watch
+		local k = if m then m elseif turn % 2 == 0 and q.pose and q.lobby then "lobby" elseif turn % 2 == 0 and q.pose and q.run then q.run.n else nil      -- matches 20 times a second, the rest 10
+		if k then
+			on[k] = on[k] or {}
+			table.insert(on[k], {p, q})
+		end
+	end
+	for k, list in on do if #list > 1 then relay(list, if k == "lobby" then 12 else 8) end end
 end)
 
-local function join(p) task.spawn(dress, p) open(p) end
+-- ------------------------------------------------------------------ Parkour Tag, XP and the lobby walls
+TagServer.start({live = live, call = TagCall, paid = function(plr, q, r)
+	local p = Leveling.match(q.d, r)
+	p.ups = Leveling.add(q.d.char, p.xp)
+	if r.won then q.d.wins += 1 end
+	q.d.tagged += r.tags
+	q.dirty = true
+	push(plr, q, "xp", p)
+	task.spawn(save, plr)
+end})
+TagCall.OnServerEvent:Connect(TagServer.ask)
+local boards = RS:FindFirstChild("SkybreakBoards") or Instance.new("StringValue")
+boards.Name, boards.Parent = "SkybreakBoards", RS
+local function wall()
+	boards.Value = HttpService:JSONEncode(Boards.read(live))
+	Boards.podium()
+end
+
+local function join(p) task.spawn(dress, p) open(p) if live[p] then task.spawn(wall) end end
 Players.PlayerAdded:Connect(join)
 for _, p in Players:GetPlayers() do task.spawn(join, p) end
 Players.PlayerRemoving:Connect(function(p)
 	local a = avatars:FindFirstChild(tostring(p.UserId))
 	if a then a:Destroy() end
-	if live[p] then tick(live[p]) end
+	TagServer.quit(p)
+	if live[p] then tick(live[p]) task.spawn(Boards.put, p.UserId, live[p].d) end
+	Boards.forget(p.UserId)
 	save(p, true)
 	live[p] = nil
 end)
 task.spawn(function()
 	while true do
 		task.wait(90)
-		for p, q in live do tick(q) task.spawn(save, p) end
+		for p, q in live do tick(q) Boards.put(p.UserId, q.d) end
+		wall()
 	end
 end)
+-- ProfileStore stores and lets go of every save by itself when the server closes
 game:BindToClose(function()
-	local n = 0
-	for p, q in live do n += 1 task.spawn(function() tick(q) save(p, true) n -= 1 end) end
-	local t = os.clock()
-	while n > 0 and os.clock() - t < 25 do task.wait(.1) end
+	for _, q in live do tick(q) end
 end)

@@ -61,27 +61,7 @@ Press **Play** in Studio and buy something. Studio purchases are pretend and cos
 tested outside Roblox: how the particles and trails look, the frame rate on a phone, and the VIP chat tag.
 
 ## Every script and where it goes
-`SKYBREAK.rbxl` already has all of these in place. You only need this list to copy them by hand.
-
-| Script | Type | Where |
-|---|---|---|
-| **`Server.server.luau`**, named `SkybreakServer`: saves, coins, purchases | Script | ServerScriptService |
-| **`Economy.luau`**: what each purchase gives, coin purchases | ModuleScript | ServerScriptService |
-| **`Client.client.luau`**, named `SkybreakClient`: the game itself | LocalScript | StarterPlayer > StarterPlayerScripts |
-| **`ShopConfig.luau`**: shop ids, prices and boost numbers | ModuleScript | ReplicatedStorage > Skybreak |
-| **`EffectsConfig.luau`**: effect ids, prices, coin rules | ModuleScript | ReplicatedStorage > Skybreak |
-| **`ShopUi.luau`**: shop pages, side buttons, boost countdowns | ModuleScript | ReplicatedStorage > Skybreak |
-| **`Effects.luau`**: the 17 trail effects | ModuleScript | ReplicatedStorage > Skybreak |
-| **`Others.luau`**: other runners and their effects | ModuleScript | ReplicatedStorage > Skybreak |
-| **`Score.luau`**: level score, rank and coins | ModuleScript | ReplicatedStorage > Skybreak |
-| **`Ui.luau`**: menus, results screen | ModuleScript | ReplicatedStorage > Skybreak |
-| **`Input.luau`**: keyboard, touch, controller | ModuleScript | ReplicatedStorage > Skybreak |
-| **`Runner.luau`**: the runner's body | ModuleScript | ReplicatedStorage > Skybreak |
-| **`Sim.luau`**: movement, now with boosts | ModuleScript | ReplicatedStorage > Skybreak |
-| Not changed: `Art`, `Audio`, `AudioInfo`, `Avatar`, `Build`, `Config`, `Index`, `Kit`, `Moves`, `Parts`, `Poses`, `Real`, `Scenery`, `World1`, `World10`, `World2`, `World3`, `World4`, `World5`, `World6`, `World7`, `World8`, `World9` | ModuleScripts | ReplicatedStorage > Skybreak |
-| `PlayerModule` (ModuleScript), `PlayerScriptsLoader`, `RbxCharacterSounds` (LocalScripts): near-empty, they switch off Roblox's own movement | as named | StarterPlayer > StarterPlayerScripts |
-
-Bold ones are new or changed. The server makes the remotes when the game starts.
+See `TAG_SETUP.md`, which lists all of them.
 
 ## How it behaves
 - **Purchases:** one `ProcessReceipt` handles everything. The reward and its PurchaseId are saved together, and only then is Roblox

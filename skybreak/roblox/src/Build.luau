@@ -12,6 +12,7 @@ local K = 3
 Build.K = K
 local TURN = CFrame.fromMatrix(Vector3.zero, V(1, 0, 0), V(0, 0, -1), V(0, 1, 0))
 local origin = Vector3.zero
+function Build.arena() origin = V(0, 0, 0) end   -- the lobby and the tag maps are built around zero
 function Build.dir(v) return V(v.X, v.Z, -v.Y) end
 function Build.pos(v) return V((v.X - origin.X) * K, (v.Z - origin.Z) * K + 1500, (origin.Y - v.Y) * K) end
 function Build.cf(cf)

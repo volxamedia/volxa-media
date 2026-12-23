@@ -6,7 +6,7 @@ local K = Enum.KeyCode
 local Input = {device = "keys", held = {}, edge = {}, stick = Vector2.zero, look = Vector2.zero, idle = 9, playing = false, big = 1}
 
 local NAMES = {
-	keys = {jump = "SPACE", slide = "C", dash = "Q", grapple = "E", slow = "F", trick = "1 2 3 4", restart = "R", pause = "P"},
+	keys = {jump = "SPACE", slide = "C", dash = "Q", grapple = "E", slow = "F", trick = "1 2 3 4", quick = "T", char = "K", restart = "R", pause = "P"},
 	pad = {jump = K.ButtonA, slide = K.ButtonB, dash = K.ButtonX, grapple = K.ButtonR2, slow = K.ButtonL1, trick = "D-PAD", restart = K.ButtonR3, pause = K.ButtonSelect},
 	touch = {jump = "JUMP", slide = "SLIDE", dash = "DASH", grapple = "HOOK", slow = "SLOW", trick = "TRICK", restart = "↺", pause = "II"},
 }
@@ -22,7 +22,7 @@ end
 
 local KEYS = {
 	[K.Space] = "jump", [K.C] = "slide", [K.LeftControl] = "slide", [K.RightControl] = "slide", [K.Q] = "dash", [K.E] = "grapple", [K.F] = "slow",
-	[K.R] = "restart", [K.P] = "pause", [K.N] = "skip", [K.B] = "boost", [K.M] = "shop", [K.V] = "flag", [K.ButtonL3] = "shop", [K.One] = "trick1", [K.Two] = "trick2", [K.Three] = "trick3", [K.Four] = "trick4",
+	[K.R] = "restart", [K.P] = "pause", [K.N] = "skip", [K.B] = "boost", [K.M] = "shop", [K.V] = "flag", [K.T] = "quick", [K.K] = "char", [K.ButtonL3] = "shop", [K.One] = "trick1", [K.Two] = "trick2", [K.Three] = "trick3", [K.Four] = "trick4",
 	[K.ButtonA] = "jump", [K.ButtonB] = "slide", [K.ButtonX] = "dash", [K.ButtonY] = "grapple", [K.ButtonR2] = "grapple", [K.ButtonL1] = "slow",
 	[K.ButtonR1] = "dash", [K.ButtonL2] = "slide", [K.ButtonR3] = "restart", [K.ButtonSelect] = "pause",
 	[K.DPadUp] = "trick1", [K.DPadDown] = "trick2", [K.DPadLeft] = "trick3", [K.DPadRight] = "trick4",
@@ -98,7 +98,9 @@ function Input.arrange(n)                       -- n: level number, hides moves 
 		f.Size, f.AnchorPoint = UDim2.fromOffset(s * .96, s * .96), Vector2.new(1, 1)
 		f.Position, f.TextSize = UDim2.new(1, -14 - q[1] * s, 1, -14 - q[2] * s), math.floor(s * .2)
 	end
-	keys.dash.Visible, keys.grapple.Visible, keys.slow.Visible = n >= 31, n >= 41, n >= 81
+	keys.dash.Visible, keys.grapple.Visible, keys.slow.Visible = n >= 31, n >= 41, n >= 81 and (n <= 100 or Input.act == true)      -- in tag the last one is the lunge or juke
+	keys.slow.Text = NAMES.touch.slow
+	keys.restart.Visible = not Input.act
 end
 function Input.keys() return keys end
 function Input.show(on)
@@ -158,6 +160,7 @@ function Input.connect()
 			return
 		end
 		if t == Enum.UserInputType.MouseButton2 then press("slide") return end
+		if t == Enum.UserInputType.MouseButton1 and Input.act and not busy then press("slow") return end      -- tag: lunge or juke
 		if busy and t == Enum.UserInputType.Keyboard and i.KeyCode ~= K.Space then return end
 		local a = KEYS[i.KeyCode]
 		if a then press(a) end
@@ -205,6 +208,7 @@ function Input.connect()
 		end
 		if i.KeyCode == K.Thumbstick1 then Input.stick = Vector2.zero elseif i.KeyCode == K.Thumbstick2 then lookPad = Vector2.zero end
 		if i.UserInputType == Enum.UserInputType.MouseButton2 then release("slide") return end
+		if i.UserInputType == Enum.UserInputType.MouseButton1 then release("slow") return end
 		local a = KEYS[i.KeyCode]
 		if a then release(a) end
 	end)

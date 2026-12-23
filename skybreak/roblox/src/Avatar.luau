@@ -118,6 +118,7 @@ function Avatar:place(model, cur, z, reach, ground)
 			for i, c in self.cfs do self.cfs[i] = c + lift end
 		end
 	end
+	if self.limbs then self.limbs(self) for i, q in self.rel do self.cfs[i] = self.cfs[q[1]] * q[2] end end
 	workspace:BulkMoveTo(self.parts, self.cfs, Enum.BulkMoveMode.FireCFrameChanged)
 end
 function Avatar:hide()

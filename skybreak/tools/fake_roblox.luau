@@ -33,7 +33,7 @@ event("UserInputService", "InputBegan", "InputChanged", "InputEnded", "WindowFoc
 event("GuiService", "MenuOpened")
 event("Players", "PlayerAdded", "PlayerRemoving")
 event("DataModel", "Loaded")
-event("RunService", "Heartbeat")
+event("RunService", "Heartbeat", "PreSimulation")
 event("MarketplaceService", "PromptProductPurchaseFinished", "PromptGamePassPurchaseFinished")
 -- per-object state the API copy does not hold
 local extra = {}
@@ -50,6 +50,8 @@ imitate("GuiButton", "Activated", function(o)
 	extra[o].act = extra[o].act or {list = {}, Connect = function(s, f) table.insert(s.list, f) end}
 	return extra[o].act
 end)
+R.parked = {}
+function R.turn() local l = R.parked R.parked, R.spins = {}, 0 for _, c in l do coroutine.resume(c) end end
 function R.click(b) for _, f in extra[b].act.list do f() end end
 imitate("Camera", "ViewportSize", function() return W.view end)
 imitate("Workspace", "CurrentCamera", function(o) return o:FindFirstChildOfClass("Camera") end)
@@ -135,7 +137,7 @@ for _, class in {"RemoteEvent", "UnreliableRemoteEvent"} do
 	imitate(class, "OnClientEvent", function(o) ears[o.Name] = ears[o.Name] or signal("ear" .. o.Name) return ears[o.Name] end)
 	roblox.implementMethod(class, "FireClient", function(o, p, ...)
 		table.insert(R.heard, {o.Name, p, ...})
-		if #R.heard > 400 then table.remove(R.heard, 1) end
+		if #R.heard > (R.hearMax or 400) then table.remove(R.heard, 1) end
 		if p == R.player and ears[o.Name] then ears[o.Name]:Fire(...) end
 	end)
 end
@@ -185,8 +187,40 @@ end)
 
 -- data store
 R.db, R.dbFail = {}, false
+local pages = {}
+local function copy(v) return if v == nil then nil else serde.decode("json", serde.encode("json", {v}))[1] end
+roblox.implementMethod("DataStoreService", "GetOrderedDataStore", function(_, name)
+	pages[name] = pages[name] or {}
+	return {SetAsync = function(_, k, v) if R.dbFail then error("offline") end assert(type(v) == "number" and v % 1 == 0) pages[name][k] = v end,
+		GetSortedAsync = function(_, up, n)
+			if R.dbFail then error("offline") end
+			local l = {}
+			for k, v in pages[name] do l[#l + 1] = {key = k, value = v} end
+			table.sort(l, function(a, b) return a.value > b.value end)
+			return {GetCurrentPage = function() return l end}
+		end}
+end)
+R.pages = pages
+roblox.implementMethod("DataStoreOptions", "SetExperimentalFeatures", function() end)
+roblox.implementMethod("Players", "GetNameFromUserIdAsync", function(_, id) return "User" .. id end)
+roblox.implementMethod("RunService", "IsStudio", function() return R.studio == true end)
+roblox.implementMethod("Workspace", "GetServerTimeNow", function() return 1e6 + W.clock end)
+local topics = {}
+roblox.implementMethod("MessagingService", "SubscribeAsync", function(_, topic, f) topics[topic] = f return {Disconnect = function() topics[topic] = nil end} end)
+roblox.implementMethod("MessagingService", "PublishAsync", function(_, topic, data) if topics[topic] then topics[topic]({Data = data}) end end)
+imitate("DataModel", "JobId", function() return "job" .. (R.job or 1) end)
+imitate("DataModel", "PlaceId", function() return 77 end)
+roblox.implementMethod("TweenService", "SmoothDamp", function(_, cur, target, vel, smooth, most, dt)      -- a critically damped spring, as on Roblox
+	local w = 2 / math.max(1e-4, smooth)
+	local x = w * dt
+	local e = 1 / (1 + x + .48 * x * x + .235 * x * x * x)
+	if typeof(cur) == "CFrame" then return cur:Lerp(target, 1 - e), vel end
+	local d = cur - target
+	local tmp = (vel + d * w) * dt
+	return target + (d + tmp) * e, (vel - tmp * w) * e
+end)
 roblox.implementMethod("DataStoreService", "GetDataStore", function(_, name)
-	return {GetAsync = function(_, k) if R.dbFail then error("offline") end local v = R.db[name .. k] return v and serde.decode("json", v)[1] end,
+	return {GetAsync = function(_, k) if R.dbFail or R.oldFail and name == "SkybreakSave1" then error("offline") end local v = R.db[name .. k] return v and serde.decode("json", v)[1] end,
 		UpdateAsync = function(_, k, f)
 			if R.pause then R.pause("before") end
 			if R.dbFail or R.dbFailWrites then error("offline") end
@@ -194,9 +228,10 @@ roblox.implementMethod("DataStoreService", "GetDataStore", function(_, name)
 			local out = f(v and serde.decode("json", v)[1])
 			if out == nil then return nil end
 			R.writes = (R.writes or 0) + 1
+			R.spins = 0
 			R.db[name .. k] = serde.encode("json", {out})
 			if R.pause then R.pause("after") end
-			return out
+			return copy(out), {}
 		end,
 		SetAsync = function(_, k, v) if R.dbFail then error("offline") end R.db[name .. k] = serde.encode("json", {v}) end}
 end)
@@ -218,7 +253,7 @@ imitate("GuiObject", "AbsolutePosition", place)
 function R.open(file, opt)
 	local game = roblox.deserializePlace(fs.readFile(file))
 	R.game = game
-	for _, s in {"UserInputService", "GuiService", "RunService", "HttpService", "DataStoreService", "HapticService", "MarketplaceService", "TextChatService"} do game:GetService(s) end
+	for _, s in {"UserInputService", "GuiService", "RunService", "HttpService", "DataStoreService", "HapticService", "MarketplaceService", "TextChatService", "TweenService", "MessagingService"} do game:GetService(s) end
 	local ws = game:GetService("Workspace")
 	Instance.new("Camera").Parent = ws
 	local G, loaded = {}, {}
@@ -227,9 +262,27 @@ function R.open(file, opt)
 	lib.clock = function() return W.clock end
 	lib.time = function() return math.floor(1e6 + W.clock) end
 	local env = {game = game, workspace = ws, Instance = Instance, Enum = Enum, _G = G, os = lib,
-		task = {wait = function(t) if R.sleep then return R.sleep(t) end if not t or t < 60 then return t end coroutine.yield() end, spawn = function(f, ...) if type(f) == "function" then coroutine.wrap(f)(...) end end,
+		-- a short wait passes at once and moves the clock; one that keeps failing (no data store) is parked until R.turn()
+		task = {wait = function(t)
+				if R.sleep then return R.sleep(t) end
+				if t and t >= 60 then coroutine.yield() return t end
+				W.clock += t or 1 / 60
+				R.spins = (R.spins or 0) + 1
+				if R.dbFail or R.dbFailWrites then
+					if R.spins > 60 and coroutine.isyieldable() then table.insert(R.parked, coroutine.running()) coroutine.yield() end
+				end
+				return t
+			end, spawn = function(f, ...)
+				if type(f) == "thread" then local ok, e = coroutine.resume(f, ...) if not ok then error(e) end return f end
+				if f == nil then return end      -- an imitated engine method given as a function
+				local co = coroutine.create(f)
+				local ok, e = coroutine.resume(co, ...)
+				if not ok then error(debug.traceback(co, tostring(e))) end
+				return co
+			end,
 			defer = function(f, ...) f(...) end, delay = function(_, f, ...) f(...) end}, warn = function(...) R.warned = table.concat({...}, " ") end}
 	for _, k in {"Vector2", "Vector3", "CFrame", "Color3", "UDim", "UDim2", "NumberRange", "NumberSequence", "ColorSequence", "NumberSequenceKeypoint", "ColorSequenceKeypoint"} do env[k] = roblox[k] end
+	env.Random = {new = function() return {NextNumber = function(_, a, b) return (a or 0) + ((b or 1) - (a or 0)) * math.random() end, NextInteger = function(_, a, b) return math.random(a, b) end} end}
 	env.typeof = function(v) return if type(v) == "userdata" and pcall(function() return v.EnumType end) then "EnumItem" else typeof(v) end
 	function env.require(m)
 		local k = m:GetFullName()
@@ -237,6 +290,17 @@ function R.open(file, opt)
 		return loaded[k]
 	end
 	R.env, R.require = env, env.require
+	-- keep hold of every open profile, so that a test can look at what would be stored now
+	local lib = game:GetService("ServerScriptService"):FindFirstChild("Lib")
+	if lib then
+		local PS = env.require(lib.ProfileStore)
+		local new = PS.New
+		R.profiles = {}
+		PS.New = function(...)
+			local s = new(...)
+			return setmetatable({StartSessionAsync = function(_, k, o) local p = s:StartSessionAsync(k, o) R.profiles[k] = p return p end}, {__index = s})
+		end
+	end
 	-- order as on Roblox: server first, then the player joins, then the client
 	R.run(game:GetService("ServerScriptService").SkybreakServer, env)
 	local p = Instance.new("Player")
@@ -259,7 +323,15 @@ function R.run(s, env)
 	end
 	return luau.load(src, {debugName = s.Name, environment = e, injectGlobals = true, codegenEnabled = true})()
 end
+function R.random(seed) local s = (seed * 48271 + 11) % 2147483647 return function() s = s * 48271 % 2147483647 return s / 2147483647 end end
 function R.frame(dt) W.clock += dt R.render(dt) end
+-- what a client has been sent since the last look, for players other than the one on screen
+R.join = function(name)
+	local p = Instance.new("Player")
+	p.Name, p.Parent = name, R.game:GetService("Players")
+	signal("Players.PlayerAdded"):Fire(p)
+	return p
+end
 function R.key(name, on, kind)
 	local i = {KeyCode = Enum.KeyCode[name], UserInputType = Enum.UserInputType[kind or "Keyboard"], Position = roblox.Vector3.new()}
 	W.keys[name] = on or nil

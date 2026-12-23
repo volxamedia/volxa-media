@@ -76,7 +76,33 @@ def boosts(text):
     put('"stumble"}', '"stumble", "safe_t"}')
     put('if ((self.dead <= 0) and (not _T(self.finished))) then', 'if ((self.dead <= 0) and (not _T(self.finished)) and (not (self.guard and self:guard(why)))) then')
     put('if (not _T(self.w:solid_now(b))) then\n\t\tdo return false end;', 'if ((self.safe_t > 0) or (not _T(self.w:solid_now(b)))) then\n\t\tdo return false end;')
-    return top + 'Player.__index = Player\nPlayer.sm, Player.jm, Player.extra, Player.safe_t = 1, 1, 0, 0\n' + body + '\nreturn {clamp' + end
+    # character stats: ag = turns, vaults and climbs, wt = wall run time, sk = moves learned, ice = grip lost
+    for c in ('GROUND_ACC', 'AIR_ACC', 'SCALE_V', 'SCALE_RUN', 'SCALE_SIDE'):
+        body = body.replace('(%s * self.sm)' % c, '((%s * self.sm) * self.ag)' % c)
+    put('((GROUND_ACC * self.sm) * self.ag)', '(((GROUND_ACC * self.sm) * self.ag) * self.grip)')
+    put('((GROUND_FRIC * self.sm) * DT)', '(((GROUND_FRIC * self.sm) * self.grip) * DT)')
+    put('(DT / CLIMB_T)', '((DT / CLIMB_T) * self.ag)')
+    put('(self.wall_t > WALL_MAX_T)', '(self.wall_t > (WALL_MAX_T * self.wt))')
+    put('(self.wall_t < WALL_T)', '(self.wall_t < (WALL_T * self.wt))')
+    put('self.slide_t = SLIDE_T;', 'self.slide_t = (SLIDE_T * (if self.sk.longslide then 1.4 else 1));')
+    put('sp = math.min((sp + 0.8), (MAX_SPEED * self.sm));', 'sp = math.min((sp + (if self.sk.kong then 1.6 else 0.8)), (MAX_SPEED * self.sm));')
+    put('self:ev((if _T(was_ground) then "vault" else "mantle"));', 'self.vt, self.vsp = top, sp;\n\tself:ev((if _T(was_ground) then "vault" else "mantle"));')
+    put('self.last_wall_t = 0.45;', 'self.last_wall_t = 0.45;\n\tif self.sk.doublewall and self.wall and self.dbl ~= self.wall.i then self.dbl = self.wall.i self.last_wall_t = 0 end')
+    put('self.last_wall = (-1);\n\tif _T(fresh) then', 'self.last_wall = (-1);\n\tself.dbl, self.tt = nil, nil;\n\tif _T(fresh) then')
+    put('along = math.min((along + 0.5), (MAX_SPEED * self.sm));', 'along = math.min(((along + 0.5) * (if self.sk.wallflip then 1.06 else 1)), (MAX_SPEED * self.sm));')
+    put('b = (math.min((sp + FLING_BOOST), (MAX_SPEED * self.sm)) / sp);', 'b = (math.min(((sp + FLING_BOOST) * (if self.sk.barswing then 1.1 else 1)), (MAX_SPEED * self.sm)) / sp);')
+    put('(BARS_JUMP_V * self.jm)', '((BARS_JUMP_V * self.jm) * (if self.sk.barlaunch then 1.08 else 1))')
+    put('sp = math.max(self:speed(), 6.0);\n\t\t\t\tself.vx = ((self.vx * 0.35)', 'sp = (math.max(self:speed(), 6.0) * (if self.sk.corkscrew then 1.06 else 1));\n\t\t\t\tself.vx = ((self.vx * 0.35)')
+    put('self:ev("land", math.max(0.0, fall));', 'if self.sk.roll and fall > 3.5 and self:speed() > 5 and self:speed() < (12 * self.sm) then self.vx *= 1.08 self.vy *= 1.08 self:chain(0.1) end\n\t\t\tself:ev("land", math.max(0.0, fall));')
+    put('if _T(side) then\n\t\t\tnx, ny, top, impact, b = unpack(side);', '''if _T(side) then
+\t\t\tnx, ny, top, impact, b = unpack(side);
+\t\t\tif self.sk.tictac and self.buf > 0 and self.state == "air" and not self.tt and not b.run and top > CLIMB and b.kind ~= "climb" then
+\t\t\t\tself.tt, self.buf, self.vu, self.jumped = true, 0, math.max(self.vu, (9 * self.jm)), true;
+\t\t\t\tself.vx += (nx * 6); self.vy += (ny * 6);
+\t\t\t\tself:chain(0.1); self:ev("walljump");
+\t\t\t\tdo return end;
+\t\t\tend''')
+    return top + 'Player.__index = Player\nPlayer.sm, Player.jm, Player.extra, Player.safe_t, Player.ag, Player.wt, Player.grip, Player.sk = 1, 1, 0, 0, 1, 1, 1, {}\n' + body + '\nreturn {clamp' + end
 
 
 def art(base):

@@ -9,6 +9,7 @@ local Moves, Avatar = require(Shared.Moves), require(Shared.Avatar)
 local Build, Runner, Input, Ui, Audio = require(Shared.Build), require(Shared.Runner), require(Shared.Input), require(Shared.Ui), require(Shared.Audio)
 local Shop, FxConfig, ShopUi = require(Shared.ShopConfig), require(Shared.EffectsConfig), require(Shared.ShopUi)
 local Effects, Others = require(Shared.Effects), require(Shared.Others)
+local Feel, TagUi = require(Shared.Feel), require(Shared.TagUi)
 local Remotes = RS:WaitForChild("Remotes")
 local player = Players.LocalPlayer
 local V, CF, TAU = Vector3.new, CFrame.new, math.pi * 2
@@ -73,7 +74,11 @@ do
 		local m = box and box:WaitForChild(tostring(player.UserId), 30)
 		if not m then return end
 		local ok, a2 = pcall(function() return Avatar.new(m:Clone(), Poses.BONES, stage) end)
-		if ok and a2 then mine = a2 dress() end
+		if ok and a2 then
+			mine = a2
+			mine.limbs = function() G.ik = G.ik or Feel.limbs(mine, Input.device ~= "touch") G:hands(G.ik) end
+			dress()
+		end
 	end)
 end
 local puffs, puffN = {}, 0
@@ -89,6 +94,7 @@ end
 local function burst(at, n, c, speed, up, size, life, grav)
 	puffN = puffN % #puffs + 1
 	local p, e = puffs[puffN][1], puffs[puffN][2]
+	if set.effects == 0 then n = math.ceil(n * .3) end
 	local K = Build.K
 	p.Position = Build.pos(at)
 	e.Color, e.Size = ColorSequence.new(c), NumberSequence.new(size * K * 2.6, 0)
@@ -115,8 +121,13 @@ end
 function G:power()                               -- puts running boosts into the movement
 	local p, v = self.p, self.shop
 	if not p or not v then return end
+	local e = self:stats(p)
+	if self.mode ~= "level" then                 -- the lobby and tag: what was bought for the levels stays out of it
+		p.sm, p.jm, p.extra = e.speed * (if self.missT > 0 then .6 else 1), e.jump, 0
+		return
+	end
 	local fast, high, more = v.boosts.speed > 0 or v.pass.speed and v.speedOn, v.boosts.jump > 0, v.boosts.air > 0
-	p.sm, p.jm = if fast then Shop.SPEED else 1, if high then math.sqrt(Shop.JUMP) else 1
+	p.sm, p.jm = (if fast then Shop.SPEED else 1) * e.speed, (if high then math.sqrt(Shop.JUMP) else 1) * e.jump
 	local extra = if more then Shop.AIR_JUMPS else 0
 	if extra ~= p.extra then
 		p.djump = math.max(0, p.djump + extra - p.extra)
@@ -125,6 +136,7 @@ function G:power()                               -- puts running boosts into the
 	if self.playing and (fast or high or more) then self.assist = true end
 end
 function G:sync()                                -- the server only runs boost timers while the level itself is running
+	if self.mode ~= "level" then return end
 	local on = self.screen == "play" and not self.hold
 	if on ~= self.playing then
 		self.playing = on
@@ -144,10 +156,11 @@ function G:drain(dt)
 		self:say(ShopUi.PRODUCT[ended].name:upper() .. " ENDED", Color3.fromRGB(190, 200, 220))
 	end
 	self:power()
-	if self.try then
-		self.try.left -= dt
-		if self.try.left <= 0 then self:say("TRY-ON OVER", Color3.fromRGB(190, 200, 220)) self.try = nil end
-	end
+	if self.try then self:trying(dt) end
+end
+function G:trying(dt)
+	self.try.left -= dt
+	if self.try.left <= 0 then self:say("TRY-ON OVER", Color3.fromRGB(190, 200, 220)) self.try = nil end
 end
 function G:pause(on)                             -- freezes the run while a purchase window is open
 	if on == (self.hold ~= nil) then return end
@@ -180,12 +193,12 @@ function G:ask(act, key, done)                   -- everything that costs no Rob
 		else
 			self:tell(if ok and a.why then a.why else "Try again in a moment", true)
 		end
-		if self.screen == "shop" then self:draw(true) end
+		if self.screen == "shop" or self.screen == "char" then self:draw(true) end
 	end)
 end
 function G:tell(t, bad)
 	if self.screen == "play" then self:say(t:upper(), if bad then Color3.fromRGB(255, 170, 120) else Color3.fromRGB(77, 255, 154), 2)
-	elseif self.screen == "shop" then ShopUi.note = t self:draw(true) end
+	elseif self.screen == "shop" then ShopUi.note = t self:draw(true) elseif self.screen == "char" then TagUi.note = t self:draw(true) end
 end
 
 -- the last platform that is safe to stand on: still, solid, clear of its edges and of anything deadly
@@ -256,14 +269,26 @@ function G:effect()
 	if key ~= self.fxKey then
 		if self.fx then self.fx:destroy() end
 		self.fxKey, self.fx = key, nil
-		if key ~= "" then self.fx = Effects.new(key, stage, if Input.device == "touch" then .5 else ({.45, .75, 1})[set.quality + 1]) end
+		if key ~= "" then self.fx = Effects.new(key, stage, (if Input.device == "touch" then .5 else ({.45, .75, 1})[set.quality + 1]) * (if set.effects == 0 then .4 else 1)) end
 	end
 	return self.fx
 end
 
 -- ------------------------------------------------------------------ levels
 local decoded = {}
+local function tone(real)                        -- daylight places glow less
+	glow.Enabled, glow.Color = not real, G.trim
+	rope.Color, rope.Material = if real then Color3.fromRGB(196, 170, 128) else G.accent, if real then Enum.Material.Fabric else Enum.Material.Neon
+	trail.LightEmission = if real then 0 else 1
+	for _, q in puffs do q[2].LightEmission = if real then .15 else .8 end
+end
 function G:load(n)
+	if self.mode ~= "level" then                 -- out of the lobby
+		Others.clear()
+		Others.role, Input.act, self.match, self.podium = nil, nil, nil, nil
+		self:stage(nil)
+		self.mode = "level"
+	end
 	local w = (n - 1) // 10 + 1
 	if not decoded[w] then decoded = {[w] = HttpService:JSONDecode(require(Shared["World" .. w]))} end
 	local lv = table.clone(decoded[w][(n - 1) % 10 + 1])
@@ -277,11 +302,8 @@ function G:load(n)
 	if self.view then self.view:destroy() end
 	self.view = Build.load(lv, self.style, ({.3, .6, 1})[set.quality + 1] * (if Input.device == "touch" then .5 else 1))
 	local real = Build.real(self.style)
-	self.real, glow.Enabled = real, not real
-	glow.Color = self.trim
-	rope.Color, rope.Material = if real then Color3.fromRGB(196, 170, 128) else self.accent, if real then Enum.Material.Fabric else Enum.Material.Neon
-	trail.LightEmission = if real then 0 else 1
-	for _, q in puffs do q[2].LightEmission = if real then .15 else .8 end
+	self.real = real
+	tone(real)
 	Audio.music(w - 1)
 	Input.arrange(n)
 	self:begin()
@@ -320,7 +342,8 @@ function G:look0()
 	trail:Clear()
 end
 function G:play(n)
-	if self.lv.n ~= n then self:load(n) else self:begin() end
+	if self.mode == "tag" and self.match then return end
+	if self.mode ~= "level" or self.lv.n ~= n then self:load(n) else self:begin() end
 	self.save.last = n
 	Remotes.Run:FireServer("start", n)
 	self.playing = true
@@ -335,12 +358,13 @@ end
 
 -- ------------------------------------------------------------------ menus
 function G:draw(stay)
-	Ui.draw(self.screen, {save = self.save, safe = self.safe, index = Index, page = self.page, n = self.lv.n, name = self.lv.name, times = self.lv.times, result = self.result, stay = stay, shop = self.shop})
+	Ui.draw(self.screen, {save = self.save, safe = self.safe, index = Index, page = self.page, n = self.lv.n, name = self.lv.name, times = self.lv.times, result = self.result, stay = stay, shop = self.shop, g = self})
 end
 function G:go(s)
 	self.screen, self.hold = s, nil
 	if s ~= "shop" then ShopUi.note = "" end
-	if s == "menu" then Remotes.Run:FireServer("leave") Others.clear() self.playing = nil elseif self.playing ~= nil then self:sync() end
+	if s == "menu" and self.mode == "level" then return self:home("menu") end      -- the menu belongs to the lobby
+	if self.playing ~= nil then self:sync() end
 	Input.playing = s == "play"
 	Input.clear()
 	self:draw()
@@ -357,14 +381,15 @@ Input.changed = function()
 		if G.screen == "controls" or G.screen == "levels" then G:draw(true) end
 	end
 end
-Input.lost = function() if G.screen == "play" then G:go("pause") end end
+Input.lost = function() if G.screen == "play" and G.mode == "level" then G:go("pause") end end
+local function away() G:go(if G.mode == "lobby" then "menu" elseif G.mode == "tag" then "tagpause" else "pause") end
 Input.menuKey = function(k)
 	if G.hold then
 		if k == Enum.KeyCode.ButtonB or k == Enum.KeyCode.P then G:pause(false) end
 		return
 	end
 	if k == Enum.KeyCode.ButtonB or k == Enum.KeyCode.P or k == Enum.KeyCode.Backspace or k == Enum.KeyCode.ButtonSelect then
-		if G.screen == "pause" then G:go("play") elseif G.screen ~= "menu" and G.screen ~= "results" then Ui.press("back") end
+		if G.screen == "pause" or G.screen == "menu" or G.screen == "tagpause" then G:go("play") elseif G.screen ~= "results" and G.screen ~= "vote" and G.screen ~= "podium" then Ui.press("back") end
 	elseif k == Enum.KeyCode.Return and Input.device == "keys" then
 		if G.screen == "menu" then Ui.press("continue") elseif G.screen == "pause" then G:go("play") elseif G.screen == "results" then Ui.press(if G.lv.n < 100 then "next" else "menu") end
 	end
@@ -373,7 +398,7 @@ local STEP = {mouse = {.2, 3, .1}, shake = {0, 1.5, .25}, tilt = {0, 1.5, .25}, 
 Ui.press = function(k, v)
 	local s = G.save
 	if k == "unhold" then G:pause(false) return end
-	Audio.play("ok")
+	if k ~= "confirm" and k ~= "resetchar" then Audio.play("ok") end
 	if k == "continue" then G:play(s.last)
 	elseif k == "side" then                        -- the small buttons beside the course
 		if G.screen ~= "play" or G.hold then return end
@@ -393,10 +418,10 @@ Ui.press = function(k, v)
 	elseif k == "pick" then ShopUi.pick, ShopUi.note = v, "" G:draw(true)
 	elseif k == "try" then
 		G.try = {key = v, left = FxConfig.TRY_SECONDS}
-		if G.back == "pause" then G:go("play") else G:play(s.last) end
+		if G.back == "pause" or G.mode == "lobby" then G:go("play") else G:play(s.last) end
 	elseif k == "levels" or k == "settings" or k == "custom" or k == "controls" or k == "shop" then
-		if G.screen == "menu" or G.screen == "pause" or G.screen == "results" then G.back = G.screen end
-		if k == "levels" then G.page = G.lv.world + 1 end
+		if G.screen == "menu" or G.screen == "pause" or G.screen == "results" or G.screen == "tagpause" then G.back = G.screen end
+		if k == "levels" then G.page = if G.mode == "level" then G.lv.world + 1 else (s.last - 1) // 10 + 1 end
 		G:go(k)
 	elseif k == "back" then
 		if G.screen == "settings" then Remotes.Set:FireServer("settings", set) end
@@ -405,9 +430,10 @@ Ui.press = function(k, v)
 	elseif k == "checkpoint" then G:go("play") G:restart()
 	elseif k == "retry" then G:play(G.lv.n)
 	elseif k == "next" then G:play(G.lv.n + 1)
-	elseif k == "menu" then G:begin() G:go("menu")
+	elseif k == "menu" then G:home()
 	elseif k == "world" then G.page = v G:draw(true)
 	elseif k == "level" then G:play(v)
+	elseif k == "quick" or k == "char" or k == "vote" or k == "rematch" or k == "leavematch" or k == "follow" or k == "use" or k == "lobbyshop" or k == "plus" or k == "undo" or k == "confirm" or k == "resetchar" then G:press(k, v)
 	elseif k == "jacket" or k == "trail" then
 		s[k] = v
 		Remotes.Set:FireServer(k, v)
@@ -415,8 +441,9 @@ Ui.press = function(k, v)
 	elseif k == "tog" then
 		if v == "others" then set.others = (set.others + 1) % 3 Others.level = set.others
 		elseif v == "avatar" then set.avatar = not set.avatar dress() Remotes.Set:FireServer("settings", set)
-		elseif v == "quality" then set.quality = (set.quality + 1) % 3 G.stale = true else set[v] = not set[v] end
+		elseif v == "quality" then set.quality = (set.quality + 1) % 3 G.stale = true elseif v == "effects" then set.effects = 1 - set.effects G.fxKey = nil else set[v] = not set[v] end
 		if v == "all" then Remotes.Set:FireServer("settings", set) end
+		if v == "stats" then G:power() end
 		G:draw(true)
 	elseif k == "inc" or k == "dec" then
 		local q = STEP[v]
@@ -437,7 +464,7 @@ local RGB = Color3.fromRGB
 local DUST, SPARK, GOLD = RGB(196, 188, 176), RGB(255, 215, 130), RGB(255, 230, 130)
 function G:event(name, val, x, y, z)
 	local p, q, r = self.p, V(x, y, z), V(x, y, z + 1)
-	local function bump(v) self.shake = math.max(self.shake, v) end
+	local function bump(v) self:bump(v) end
 	self:restyle(name, val)
 	if self.fx then
 		if name == "finish" then
@@ -536,6 +563,17 @@ function G:restyle(name, val)                   -- free style: the next vault, t
 		return
 	end
 	if name == "roll" or name == "slideout" then return end
+	if name == "vault" or name == "mantle" then      -- the vault that suits the obstacle: its height, and the speed it is met at
+		local top, sp = self.p.vt or 1, self.p.vsp or 0
+		self.styleN += 1
+		local q
+		if name == "mantle" then q = if sp > 8 then {0, .34, "kong"} else nil
+		elseif top <= .75 then q = if sp < 7 then {0, .34, "vault"} elseif sp > 11 and self.styleN % 3 == 0 then {3, .4, "spin"} else {0, .3, "vault"}
+		elseif top <= 1.35 then q = if sp > 9 then (if self.styleN % 4 == 0 then {1, .44, "tuck"} else {0, .36, "kong"}) else {0, .38, "vault"}
+		else q = if sp > 9 then {0, .42, "kong"} else {0, .46, "tuck"} end
+		self.style1 = q and {turn = q[1], secs = q[2], pose = q[3], u = 0, name = "vault"}
+		return
+	end
 	local L = Poses.STYLE[name]
 	if L then
 		self.styleN += 1
@@ -569,6 +607,7 @@ function G:finish()
 	self.result = {assist = self.assist, show = if self.fx and self.fx.fin then 3 else nil, time = t, old = old, isNew = isNew, medal = if self.assist then 5 else m, deaths = p.deaths, combo = p.best_combo, score = p.score, gem = table.find(s.gems, n) ~= nil, unlock = msg}
 	Remotes.Finish:FireServer(n, p.time, p.gem, p.score, packed, p.best_combo, p.deaths)
 	self.playing = nil
+	if p.sk.finisher then self.style1 = {turn = 4, secs = .8, pose = "cork", u = 0, name = "vault"} end      -- the signature finisher
 	if m < 5 and not self.assist then Audio.play("medal", .8) end
 	self:go("results")
 end
@@ -576,6 +615,7 @@ end
 -- ------------------------------------------------------------------ news from the server
 local GOT = {refund = "You already had that, so you got its price in coins", fx = "It is yours, and equipped"}
 local HEAR = {}
+function HEAR.xp(q) G.xp, G.xpShown = q, 0 if G.screen == "podium" then G:draw(true) end end      -- what the match paid
 function HEAR.closed() if G.hold then G:pause(false) end end
 function HEAR.view() end
 function HEAR.got(q)                             -- paid for: works from this moment
@@ -599,6 +639,8 @@ function HEAR.result(q)
 	local r = G.result
 	if not r or G.lv.n ~= q.n then return end
 	r.points, r.refused = q.points, q.points == nil
+	if r.points and r.points.ups > 0 then G:levelUp2(r.points.ups) end
+	if r.points then G:draw(true) end
 	if r.refused then G.save.unlocked = G.shop.unlocked end
 end
 Remotes.State.OnClientEvent:Connect(function(what, v, info)
@@ -606,7 +648,11 @@ Remotes.State.OnClientEvent:Connect(function(what, v, info)
 	HEAR[what](info)
 	if G.screen == "shop" then G:draw(true) end
 end)
-Remotes.Move.OnClientEvent:Connect(function(list) if G.screen ~= "menu" then Others.receive(list) end end)
+Remotes.Move.OnClientEvent:Connect(function(list)
+	if G.screen == "podium" or G.match and G.match.state == "finale" then return end
+	Others.receive(list)
+	G:seen(list)
+end)
 -- VIP: a gold name and a tag in the chat
 pcall(function()
 	game:GetService("TextChatService").OnIncomingMessage = function(m)
@@ -624,12 +670,14 @@ function G:step()
 	local p = self.p
 	self.prev = V(p.x, p.y, p.z)
 	if self.screen == "results" then self.inp:clear() elseif self.auto then self.auto(self.inp) else Input.fill(self.inp, self.yaw, p.g) end
-	local slow = p.slow_t > 0
+	local slow, arena = p.slow_t > 0, self.mode ~= "level"
+	if arena then self:before(self.inp) end
 	p:step(self.inp)
-	if self.screen == "play" and p.tick % 4 == 0 and not p.finished and #self.rec < 9000 then
+	if arena then self:after() end
+	if not arena and self.screen == "play" and p.tick % 4 == 0 and not p.finished and #self.rec < 9000 then
 		table.insert(self.rec, {math.round(p.x * 20), math.round(p.y * 20), math.round((p.z - p.g * p.H) * 20), math.round(wrap(self.face) * 1000), p.g * (if AIR[p.state] then 2 else 1)})
 	end
-	if p.tick % 6 == 0 and p.state == "ground" and self.screen == "play" then self.spot = self:footing() or self.spot end
+	if p.tick % 6 == 0 and p.state == "ground" and self.screen == "play" and not arena then self.spot = self:footing() or self.spot end
 	if slow and p.slow_t <= 0 then Audio.play("slowend") end
 	local e = p.events
 	p.events = {}
@@ -648,12 +696,19 @@ function G:look(dt)
 		self.pitch += (-.22 - self.pitch) * (1 - exp(-.8 * dt))
 	end
 end
-local SHOW = {menu = true, custom = true, levels = true, settings = true, controls = true}
+local SHOW = {menu = true, custom = true, levels = true, settings = true, controls = true, char = true}
 function G:frame(dt)
 	dt = clamp(dt, 0, .1)
 	self.t += dt
 	Input.poll(dt)
-	if self.screen == "play" and not self.hold then
+	if self.mode ~= "level" then
+		self:arenaFrame(dt)
+		TagUi.tick(self, dt)
+		if self.screen == "play" and self.mode == "lobby" and Input.edge.shop then
+			Input.edge.shop = nil
+			Ui.press("lobbyshop")
+		end
+	elseif self.screen == "play" and not self.hold then
 		for _, k in {"skip", "boost", "flag", "shop"} do
 			if Input.edge[k] then
 				Input.edge[k] = nil
@@ -665,16 +720,17 @@ function G:frame(dt)
 	if self.screen == "play" and not self.hold then
 		if Input.edge.pause then
 			Audio.play("ui")
-			self:go("pause")
-		elseif Input.edge.restart then
+			away()
+		elseif Input.edge.restart and self.mode ~= "tag" then
 			Input.edge.restart = nil
 			self:restart()
 		end
 	end
-	local live = (self.screen == "play" or self.screen == "results") and not self.hold
+	local arena = self.mode ~= "level"
+	local live = (arena or self.screen == "play" or self.screen == "results") and not self.hold and not (arena and self.screen == "podium")
 	if live and self.screen == "play" then
 		self:look(dt)
-		self:drain(dt)
+		if arena then if self.try then self:trying(dt) end else self:drain(dt) end
 	end
 	if live then
 		self.acc += dt
@@ -689,13 +745,11 @@ function G:frame(dt)
 	if self.screen == "results" and self.result then
 		Ui.count(self.result, dt, function(u) Audio.play("clean", .5, .8 + u * .3) end)
 	end
-	if live then
+	if live and self:fielded() then
 		self.sendT = (self.sendT or 0) - dt
 		if self.sendT <= 0 then
-			self.sendT = .1
-			local p = self.p
-			local st = if p.dead > 0 then "dead" elseif p.sliding then "slide" else p.state
-			Remotes.Move:FireServer(p.x, p.y, p.z - p.g * p.H, wrap(self.face), p.g, (Others.STATE[st] or 5) + (if p.flow_t > 0 then 10 else 0))
+			self.sendT = if self.mode == "tag" then .05 else .1
+			self:send()
 		end
 	end
 	self:present(if self.screen == "pause" or self.hold then 0 else dt, if live then math.min(1, self.acc / S.DT) else 1)
@@ -711,15 +765,16 @@ end
 -- ------------------------------------------------------------------ picture
 function G:present(dt, a)
 	local p, w = self.p, self.w
+	if self.mode == "tag" and self:arenaPicture(dt) then return end
 	local now = V(p.x, p.y, p.z)
 	local pos = if (now - self.prev).Magnitude > 4 then now else self.prev:Lerp(now, a)
 	self.roll += ((if p.g > 0 then 0 else math.pi) - self.roll) * (1 - exp(-9 * dt))
 	local lean = 0
 	if p.state == "wall" and p.wn then lean = .22 * clamp(p.wn[1] * sin(self.yaw) - p.wn[2] * cos(self.yaw), -1, 1) * p.g elseif p.state == "rail" then lean = .05 * sin(self.t * 2.5) end
 	self.tilt += (lean * set.tilt - self.tilt) * (1 - exp(-8 * dt))
-	local show = SHOW[self.screen]
-	if show then
-		self.yaw = self.lv.cps[1].yaw + 2.75 + .5 * sin(self.t * .22)
+	local show = SHOW[self.screen] and self.mode ~= "tag"
+	if show and self.mode ~= "tag" then
+		self.yaw = (if self.mode == "lobby" then self.face else self.lv.cps[1].yaw) + 2.75 + .5 * sin(self.t * .22)
 		self.pitch = -.12
 	end
 	if self.screen == "shop" and ShopUi.tab == "effects" then return self:preview(dt) end
@@ -738,7 +793,7 @@ function G:present(dt, a)
 	if p.flow_t > 0 then k = math.max(k, .45) end
 	Audio.grind(p.state == "rail" and sp, p.rail_v)
 	if sp then Audio.pitch(if p.slow_t > 0 then .72 else 1) end
-	self.target = if p.can.grapple and #self.lv.anchors > 0 then p:best_anchor(cos(self.yaw), sin(self.yaw)) else nil
+	self.target = if p.can.grapple and #self.lv.anchors > 0 and not self.near then p:best_anchor(cos(self.yaw), sin(self.yaw)) else nil
 	self.gap = 99
 	local c = self.lv.chase
 	if c and w.chase_t >= 0 then self.gap = if c.kind == "lava" then (p:feet() - w:lava_z()) * 3 else p.prog_s - w:chase_s() end
@@ -898,8 +953,10 @@ function G:runner(dt, pos)
 		end
 	end
 	self.landT -= dt
-	-- lean into the turn like a motorbike
-	self.bank = (self.bank or 0) + ((if st == "ground" and sp > 3 and not flip then clamp(d * 1.5, -.42, .42) else 0) - (self.bank or 0)) * (1 - exp(-9 * dt))
+	-- lean into the turn like a motorbike, on a spring
+	self.bankS = self.bankS or Feel.spring(0, .1)
+	self.bankS.Target = if st == "ground" and sp > 3 and not flip then clamp(d * 1.5, -.42, .42) else 0
+	self.bank = self.bankS:Update(math.max(dt, 1e-4))
 	if math.floor(self.phase * 2) ~= math.floor(cyc * 2) then
 		self.side = 1 - self.side
 		Audio.play("step" .. self.side, 1, rnd(.85, 1.15) * (if st == "bars" then 1.7 else 1))
@@ -935,6 +992,51 @@ function G:runner(dt, pos)
 	end
 end
 
+-- hands and feet on what they touch. ik: the avatar's limbs, moved a moment before the picture is drawn
+function G:hands(ik)
+	local p, st, K = self.p, self.p.state, Build.K
+	local at = Build.pos(V(p.x, p.y, p.z))
+	local function wall(name, k, off)            -- onto the surface of the wall
+		local n = Build.dir(V(p.wn[1], p.wn[2], 0))
+		local h = ik:at(name)
+		local d = (h - at):Dot(n) + S.RADIUS * K - (off or .15)      -- how far this hand is from the wall
+		ik:reach(name, h - n * d, if d < 2.6 then k else 0)
+	end
+	local live = p.dead <= 0 and p.trick == 0 and (self.screen == "play" or SHOW[self.screen])
+	local f = Build.dir(V(cos(self.face), sin(self.face), 0))
+	if live and st == "wall" and p.wn and not self.style1 then
+		local n = Build.dir(V(p.wn[1], p.wn[2], 0))
+		local left = f:Cross(V(0, p.g, 0)):Dot(n) > 0          -- which hand is at the wall
+		wall(if left then "LeftHand" else "RightHand", .85)
+		ik:reach(if left then "RightHand" else "LeftHand", nil, 0)
+		wall("LeftFoot", .6, .3) wall("RightFoot", .6, .3)
+	elseif live and st == "scale" and p.wn then
+		for _, k in {"LeftHand", "RightHand", "LeftFoot", "RightFoot"} do wall(k, .9) end
+	elseif live and st == "climb" and p.climb then    -- palms on the top edge
+		local c = p.climb
+		local top = Build.pos(V(p.x, p.y, c[3][3] - p.g * p.H)).Y
+		local u = clamp(1.4 - math.abs(at.Y - top) / K * .7, 0, 1)
+		for _, k in {"LeftHand", "RightHand"} do local h = ik:at(k) ik:reach(k, V(h.X, top + p.g * .1, h.Z) + f * .4, u) end
+		ik:reach("LeftFoot", nil, 0) ik:reach("RightFoot", nil, 0)
+	elseif live and st == "bars" then                -- the hand that holds on holds the bar itself
+		local y = at.Y + p.g * (p.H + S.HANG) * K
+		for _, k in {"LeftHand", "RightHand"} do local h = ik:at(k) ik:reach(k, V(h.X, y, h.Z), if math.abs(h.Y - y) < 1 then .8 else 0) end
+		ik:reach("LeftFoot", nil, 0) ik:reach("RightFoot", nil, 0)
+	else
+		ik:reach("LeftHand", nil, 0) ik:reach("RightHand", nil, 0)
+		-- standing on a slope or a step: each foot finds its own ground
+		local still = live and st == "ground" and not p.sliding and p:speed() < .9
+		for _, k in {"LeftFoot", "RightFoot"} do
+			if still then
+				local h = ik:at(k)
+				local x, z = p.x + (h.X - at.X) / K, p.y - (h.Z - at.Z) / K
+				local far = self.w:raycast({x, z, p.z}, {0, 0, -p.g}, p.H + .5, 0)
+				local d = far - p.H                      -- metres below the feet
+				ik:reach(k, h - V(0, p.g * d * K, 0), if math.abs(d) < .45 and math.abs(d) > .01 then .9 else 0)
+			else ik:reach(k, nil, 0) end
+		end
+	end
+end
 function G:camera(dt, pos, show)
 	local p = self.p
 	local c, s, cr, sr, cp, sp = cos(self.yaw), sin(self.yaw), cos(self.roll), sin(self.roll), cos(self.pitch), sin(self.pitch)
@@ -949,7 +1051,9 @@ function G:camera(dt, pos, show)
 	local sh = if show then (if asp > 1 then -1.35 else 0) else .25
 	-- drop the camera under the bars, and close to the ground for slides and rolls
 	local low = if p.state == "bars" then 1 elseif p.sliding then .5 elseif self.style1 and self.style1.roll then .34 else 0
-	self.low += (low - self.low) * (1 - exp(-(if low > self.low then 7 else 2.6) * dt))
+	self.lowS, self.fovS = self.lowS or Feel.spring(0, .14), self.fovS or Feel.spring(self.fov, .16)
+	self.lowS.Target, self.lowS.SmoothTime = low, if low > self.low then .14 else .36
+	self.low = self.lowS:Update(math.max(dt, 1e-4))
 	local b = look * -want + up * (if show then .1 else .55 - 1.9 * self.low) + right * sh
 	-- under something low, or against it: come down level behind the runner and follow through the gap
 	local level = f * -want + up * .22 + right * sh
@@ -966,6 +1070,8 @@ function G:camera(dt, pos, show)
 		eye += right * (sin(self.t * 71) * k) + cup * (sin(self.t * 83 + 1) * k)
 		self.shake *= exp(-6.5 * dt)
 	end
+	local j = Feel.shake(math.max(dt, 1e-4)) * set.shake * .5
+	eye += right * j.X + cup * j.Y
 	self.eye = eye
 	nova:fade(if (eye - head).Magnitude < 1.7 then .75 else 0)
 	local lp = self.pitch * (1 - .85 * self.flat)          -- look ahead, not at the floor, while down there
@@ -973,11 +1079,13 @@ function G:camera(dt, pos, show)
 	local ct, st = cos(self.tilt), sin(self.tilt)
 	local R, U = right * ct + cup * st, cup * ct - right * st
 	local fov = if show then 70 else 86 + math.min(16, math.max(0, p:speed() - 9) * 1.5) + (if p.flow_t > 0 then 7 else 0) + (if p.state == "dash" then 9 elseif p.sliding then 5 else 0) - (if p.slow_t > 0 then 6 else 0)
-	self.fov += (fov - self.fov) * (1 - exp(-7 * dt))
+	self.fovS.Target = fov
+	self.fov = self.fovS:Update(math.max(dt, 1e-4))
 	local ty = math.min(.95, math.tan(math.min(130, self.fov * set.fov) * math.pi / 360) / asp)
 	cam.CameraType = Enum.CameraType.Scriptable
 	cam.FieldOfView = math.deg(2 * math.atan(ty))
 	local at = CFrame.fromMatrix(Build.pos(eye), Build.dir(R), Build.dir(U), -Build.dir(look))
+	if self.screen == "char" and asp <= 1 then at *= CFrame.Angles(-math.atan(.6 * ty), 0, 0) end      -- upright phone: above the page
 	cam.CFrame, cam.Focus = at, CF(Build.pos(pos))
 end
 
@@ -1025,15 +1133,17 @@ Input.connect()
 Input.big = set.big
 Audio.sfx, Audio.mus = set.sfx, set.music
 Others.level = set.others
-G:load(G.save.last)
+require(Shared.Mode).install(G, {stage = stage, nova = nova, remotes = Remotes, burst = burst, tone = tone, quiet = function() rope.Transparency, shadow.Transparency, trail.Enabled = 1, 1, false end})
 Ui.device()
-G:go("menu")
+G:home()                                         -- straight into the lobby
+if not G.safe then G:say("PROGRESS IS NOT BEING SAVED", Color3.fromRGB(255, 170, 120), 6) end
 ShopUi.fetch(function() if G.screen == "shop" then G:draw(true) end end)
-GuiService.MenuOpened:Connect(function() if G.screen == "play" then G:go("pause") end end)
+GuiService.MenuOpened:Connect(function() if G.screen == "play" and G.mode == "level" then G:go("pause") end end)
 cam:GetPropertyChangedSignal("ViewportSize"):Connect(function() Input.arrange(G.lv.n) end)
 Run:BindToRenderStep("Skybreak", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if G.stale and G.screen ~= "settings" then      -- a new scenery setting rebuilds the level, but never mid-run
-		if G.screen ~= "pause" and G.screen ~= "play" then G.stale = nil G:load(G.lv.n) end
+		if G.mode == "lobby" then G.stale, G.mode = nil, "level" G:home(G.screen)
+		elseif G.mode == "level" and G.screen ~= "pause" and G.screen ~= "play" then G.stale = nil G:load(G.lv.n) end
 	end
 	G:frame(dt)
 end)

@@ -4,12 +4,15 @@ every key press is replayed in the Luau build, which must hit the same checkpoin
 Also respawns at every checkpoint, then plays all 100 runs again in the real client
 and server scripts taken from SKYBREAK.rbxl, and tries the menus, keyboard, touch, gamepad and saving,
 and the shop: every purchase, coins, boosts and trail effects.
+Then Parkour Tag: the rules, ten matches at once, whole matches in the real client on every device, all ten maps,
+the lobby, character levels and moving old saves over.
 Last, nothing in the scenery may stand in the runner's way, and nothing decorative may glow before level 71. Needs `lune`. Run after tools/build_roblox.py."""
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from multiprocessing import Pool
 import test_web as T
 T.DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'roblox', 'levels_hard.json')))['levels']
@@ -27,11 +30,20 @@ if __name__ == '__main__':
             json.dump(part, open(f, 'w'))
             jobs.append(subprocess.Popen(['lune', 'run', os.path.join(HERE, 'replay.luau'), f]))
         bad += [j.wait() for j in jobs]
-        jobs = [subprocess.Popen(['lune', 'run', os.path.join(HERE, 'play_roblox.luau'), os.path.join(t, 'runs%d.json' % k)]) for k in range(4)] + \
-            [subprocess.Popen(['lune', 'run', os.path.join(HERE, 'menus_roblox.luau'), m]) for m in ('menus', 'input', 'save')] + \
-            [subprocess.Popen(['lune', 'run', os.path.join(HERE, 'shop_roblox.luau'), m]) for m in ('buy', 'leave', 'coins', 'move', 'look', 'soon')] + \
-            [subprocess.Popen(['lune', 'run', os.path.join(HERE, 'scenery_roblox.luau'), str(k)]) for k in range(1, 5)]
-        bad += [j.wait() for j in jobs]
+        todo = [('play', os.path.join(t, 'runs%d.json' % k)) for k in range(4)] + \
+            [('menus', m) for m in ('menus', 'input', 'save')] + [('shop', m) for m in ('buy', 'leave', 'coins', 'move', 'look', 'soon')] + \
+            [('scenery', str(k)) for k in range(1, 5)] + [('tagmaps', str(k)) for k in range(1, 5)] + \
+            [('tag', m) for m in ('rules', 'lobbies', 'levels', 'saves')] + [('tagplay', m) for m in ('match', 'lobby', 'maps', 'touch', 'pad')]
+
+        def one(q):
+            r = subprocess.run(['lune', 'run', os.path.join(HERE, q[0] + '_roblox.luau'), q[1]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            out = r.stdout.strip().split('\n')
+            if not out[-1]:                          # stopped without a word: that is no pass
+                r.returncode = 1
+            print('\n'.join(['== %s %s%s' % (q[0], os.path.basename(q[1]), ' FAILED' if r.returncode else '')] + out[-1 if not r.returncode else -14:]), flush=True)
+            return r.returncode
+        with ThreadPoolExecutor(os.cpu_count()) as ex:
+            bad += list(ex.map(one, todo))
     ok = not lost and not any(bad)
     print('ROBLOX VERSION PASSES' if ok else 'ROBLOX VERSION FAILS %s' % lost)
     sys.exit(not ok)

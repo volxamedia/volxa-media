@@ -13,7 +13,14 @@ local Sh, Rem, Market = RS.Skybreak, RS.Remotes, R.game:GetService("MarketplaceS
 local Shop, FxC, Ui, ShopUi = R.require(Sh.ShopConfig), R.require(Sh.EffectsConfig), R.require(Sh.Ui), R.require(Sh.ShopUi)
 local YES = Enum.ProductPurchaseDecision.PurchaseGranted
 local function frames(k, dt) for _ = 1, k do R.frame(dt or 1 / 60) end end
-local function doc() return serde.decode("json", R.db.SkybreakSave1p1)[1] end
+local KEY = "SkybreakProfiles1p1"
+local function kept() return serde.decode("json", R.db[KEY])[1].Data end      -- what is stored this moment, without help
+local function doc()                             -- the save, once ProfileStore's regular saving has come round
+	local p = R.profiles.p1
+	if p and p:IsActive() then p:Save() end
+	return kept()
+end
+local function put(f) local q = serde.decode("json", R.db[KEY]) f(q[1].Data, q[1].MetaData) R.db[KEY] = serde.encode("json", q) end      -- change a stored save
 local ID = {}
 for _, p in Shop.PRODUCTS do ID[p.key] = p.id end
 for _, p in FxC.EFFECTS do ID["fx:" .. p.key] = p.id end
@@ -52,7 +59,7 @@ if mode == "buy" then
 	press("B")
 	check(pay("speed", "A1"), "speed granted")
 	shut(true)
-	check(G.p.sm == 1.5 and G.shop.boosts.speed == 300 and doc().receipts.A1 == "speed" and doc().boosts.speed == 300, "works at once, saved with its receipt")
+	check(G.p.sm == 1.5 and G.shop.boosts.speed == 300 and kept().receipts.A1 == "speed" and kept().boosts.speed == 300, "works at once, saved with its receipt")
 	check(pay("speed", "A1") and G.shop.boosts.speed <= 300 and doc().boosts.speed == 300, "the same receipt again gives nothing more")
 	check(pay("speed") and G.shop.boosts.speed > 590 and G.p.sm == 1.5, "a second one adds time, not power")
 	frames(60)
@@ -103,7 +110,7 @@ if mode == "buy" then
 	G:play(4) frames(10)
 	check(pay("skip") and G.lv.n == 5 and G.screen == "play" and doc().coins == coins and doc().best["4"] == nil and not doc().done["4"], "skip: next level, no coins, no best time")
 	Ui.press("menu")
-	check(pay("skip") and G.shop.skips == 1 and G.screen == "menu", "skip bought in the menu is kept")
+	check(pay("skip") and G.shop.skips == 1 and G.mode == "lobby", "skip bought in the lobby is kept")
 	G:play(100) frames(10)
 	press("N")
 	check(G.lv.n == 100 and G.shop.skips == 1 and not ShopUi.H.b_skip.Visible, "level 100 cannot be skipped, its button is hidden")
@@ -152,57 +159,68 @@ elseif mode == "leave" then
 	-- every kind of trouble while a purchase is on its way. Tasks can really wait here
 	local before = doc()
 	R.dbFailWrites = true
-	check(not pay("speed", "L1") and G.shop.boosts.speed == 0, "could not save: not granted, nothing given")
+	local got
+	local co = coroutine.create(function() got = pay("speed", "L1") end)      -- the server keeps trying for a while before it gives up
+	assert(coroutine.resume(co))
+	for _ = 1, 900 do if coroutine.status(co) == "dead" then break end W.clock += 1 R.turn() end
+	check(coroutine.status(co) == "dead" and got == false and kept().receipts.L1 == nil, "could not save: Roblox is not told that it was granted")
 	R.dbFailWrites = false
-	check(pay("speed", "L1") and pay("speed", "L1") and doc().boosts.speed == 300, "granted once when Roblox asks again")
+	check(pay("speed", "L1") and pay("speed", "L1") and kept().boosts.speed == 300, "granted once when Roblox asks again")
 	local here = R.player
 	local function gone() leave() here.Parent = nil end
 	local function back() here.Parent = R.game:GetService("Players") return come() end
 	gone()
 	check(not pay("skip", "L2"), "gone before the receipt: Roblox is told to ask again")
 	local v = back()
-	check(pay("skip", "L2") and doc().skips == 1 and v.shop.boosts.speed == 300, "granted on the next visit, as a free skip")
+	check(pay("skip", "L2") and kept().skips == 1 and v.shop.boosts.speed == 300, "granted on the next visit, as a free skip")
 	-- leaving in the middle of the save, before and after it lands
 	for _, when in {"before", "after"} do
 		local tasks = {}
-		local function go(f) table.insert(tasks, coroutine.create(f)) end
-		R.sleep = function(t) coroutine.yield() return t end
-		R.pause = function(w) if w == when and coroutine.isyieldable() then coroutine.yield() end end
+		local waiting = {}                         -- every thread that sleeps, those inside ProfileStore too
+		local main = coroutine.running()
+		local function rest() if coroutine.running() ~= main then table.insert(waiting, coroutine.running()) coroutine.yield() end end
+		local function go(f) local c = coroutine.create(f) table.insert(tasks, c) local ok, e = coroutine.resume(c) check(ok, e) end
+		R.sleep = function(t) rest() return t end
+		R.pause = function(w) if w == when then rest() end end
 		local id, granted = "M" .. when, nil
 		local had = doc().flags
-		go(function() granted = pay("flag", id) end)
-		coroutine.resume(tasks[1])                 -- the save has started...
+		go(function() granted = pay("flag", id) end)      -- the save has started...
 		go(function() gone() end)                  -- ...and the player leaves
-		for _ = 1, 400 do for _, c in tasks do if coroutine.status(c) == "suspended" then local ok, e = coroutine.resume(c) check(ok, e) end end end
+		for _ = 1, 900 do
+			local l = waiting
+			waiting = {}
+			W.clock += .1
+			for _, c in l do if coroutine.status(c) == "suspended" then local ok, e = coroutine.resume(c) check(ok, e) end end
+			R.signal("RunService.Heartbeat"):Fire(.1)
+		end
 		for _, c in tasks do check(coroutine.status(c) == "dead", "finished", when) end
 		R.sleep, R.pause = nil, nil
-		local d = doc()
+		local d = kept()
 		check(granted == (d.receipts[id] ~= nil) and d.flags == had + (if granted then 1 else 0), "granted exactly when saved, " .. when, granted, d.flags)
-		check(d.lock == nil, "the save is let go")
+		check(serde.decode("json", R.db[KEY])[1].MetaData.ActiveSession == nil, "the save is let go")
 		back()
 		check(pay("flag", id) and doc().flags == had + 1, "and never twice, " .. when)
 	end
-	-- a save held by another server: this one must not write over it
-	local d = doc()
-	d.lock = {id = "elsewhere", t = 1e6 + W.clock} d.coins = 777
-	R.db.SkybreakSave1p1 = serde.encode("json", {d})
-	check(not pay("speed", "L9") and doc().coins == 777, "newer save elsewhere: no write, no grant")
+	-- a save taken over by another server: this one must not write over it
+	local function hold(t) put(function(d, m) d.coins = 777 m.ActiveSession = {77, "elsewhere", "other"} m.LastUpdate = t end) end
+	hold(math.floor(1e6 + W.clock))
+	check(not pay("speed", "L9") and kept().coins == 777, "newer save elsewhere: no write, no grant")
 	gone()
-	check(doc().coins == 777 and doc().lock.id == "elsewhere", "nor on leaving")
-	W.clock += 300
+	check(kept().coins == 777, "nor on leaving")
+	hold(1e6 + W.clock - 9000)
 	v = back()
 	check(v.safe and v.shop.coins == 777, "a crashed server's hold runs out")
 	check(pay("speed", "L9"), "and the purchase arrives")
 	-- data stores down on joining: shop shut, nothing lost
 	gone()
-	local kept = R.db.SkybreakSave1p1
+	local was = kept()
 	R.dbFail = true
 	v = back()
 	check(not v.safe and not call("robux", "product:speed").ok and not pay("speed", "L10"), "no save loaded: shop shut")
 	W.clock += 5
 	R.dbFail = false
 	gone()
-	check(R.db.SkybreakSave1p1 == kept, "and the old save survives")
+	check(kept().coins == was.coins and kept().boosts.speed == was.boosts.speed and kept().receipts.L10 == nil, "and the old save survives")
 	-- two servers' worth of leaving and joining keeps every receipt
 	back()
 	check(pay("speed", "L10") and doc().receipts.L1 and doc().receipts.L2 and doc().receipts.Mbefore and doc().receipts.L9, "receipts stay")
@@ -247,7 +265,7 @@ elseif mode == "coins" then
 	-- buying with coins
 	check(not call("coins", "neon").ok and call("coins", "neon").why:find(tostring(250 - c)), "says how many are missing", call("coins", "neon").why)
 	local function rich(x)                        -- a save with coins in it
-		leave() local d = doc() d.coins = x R.db.SkybreakSave1p1 = serde.encode("json", {d}) G:take(come().shop)
+		leave() put(function(d) d.coins = x end) G:take(come().shop)
 	end
 	rich(250)
 	local v = call("coins", "neon")
@@ -260,7 +278,7 @@ elseif mode == "coins" then
 		if e.rarity ~= "vip" and e.key ~= "neon" then
 			W.clock += 2
 			check(call("robux", "fx:" .. e.key).ok and R.windows[#R.windows][2] == e.id, "window " .. e.key)
-			check(pay("fx:" .. e.key, "F" .. e.key) and doc().fxOn == e.key and R.player:GetAttribute("Effect") == e.key, "bought " .. e.key)
+			check(pay("fx:" .. e.key, "F" .. e.key) and kept().fxOn == e.key and R.player:GetAttribute("Effect") == e.key, "bought " .. e.key)
 			check(pay("fx:" .. e.key, "F" .. e.key), "same receipt")
 			W.clock += 2
 			check(not call("robux", "fx:" .. e.key).ok, "already owned: no window " .. e.key)
@@ -280,7 +298,7 @@ elseif mode == "coins" then
 	frames(240)
 	check(Ui.sum.total.Text:find("SCORE " .. G.result.points.total) and Ui.sum.coins.Text:find("+" .. G.result.points.coins, 1, true), "score counts up and turns into coins", Ui.sum.total.Text, Ui.sum.coins.Text)
 	-- an old save from before the shop
-	leave()
+	leave() R.db[KEY] = nil
 	R.db.SkybreakSave1p1 = serde.encode("json", {{unlocked = 9, last = 9, best = {["1"] = 40}, gems = {1}, score = {}, jacket = 1, trail = 1, settings = {mouse = 2}}})
 	v = come()
 	check(v.d.unlocked == 9 and v.d.done["1"] and v.shop.coins == 0 and v.d.settings.mouse == 2, "older saves carry over")

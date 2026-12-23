@@ -3,6 +3,7 @@
 local Players, GuiService, StarterGui = game:GetService("Players"), game:GetService("GuiService"), game:GetService("StarterGui")
 local Input, Poses, Build = require(script.Parent.Input), require(script.Parent.Poses), require(script.Parent.Build)
 local ShopUi, FxConfig, Effects, Score = require(script.Parent.ShopUi), require(script.Parent.EffectsConfig), require(script.Parent.Effects), require(script.Parent.Score)
+local TagUi, LevelConfig = require(script.Parent.TagUi), require(script.Parent.LevelConfig)
 local Ui = {}
 local RGB = Color3.fromRGB
 local CY, PK, DIM, INK = RGB(89, 242, 255), RGB(255, 77, 154), RGB(150, 160, 185), RGB(12, 14, 28)
@@ -85,6 +86,7 @@ function Ui.build(player)
 	H.toast = text({AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .27, 0), Size = UDim2.fromOffset(500, 40), TextSize = 32, TextXAlignment = CENTER, Parent = root})
 	H.moves = mk("Frame", {AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -34), Size = UDim2.fromOffset(400, 44), BackgroundTransparency = 1, Parent = root}, {list(ROW, 6)})
 	ShopUi.build({mk = mk, text = text}, root, function(a, b) Ui.press(a, b) end)
+	TagUi.build({mk = mk, text = text}, root, function(a, b) Ui.press(a, b) end)
 	H.card = mk("CanvasGroup", {AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 78), Size = UDim2.new(.9, 0, 0, 120), BackgroundColor3 = INK, BackgroundTransparency = .45, BorderSizePixel = 0, Parent = root},
 		{list(COL, 4, {HorizontalAlignment = MID, VerticalAlignment = Enum.VerticalAlignment.Center}), mk("UISizeConstraint", {MaxSize = Vector2.new(640, 120)})})
 	local function line(n, size, col, h)
@@ -142,6 +144,8 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 	Ui.sum = nil
 	-- the effects page leaves room for the live preview: beside it, or above it on an upright phone
 	local split = screen == "shop" and ShopUi.tab == "effects"
+	local half = screen == "char" or screen == "podium"      -- the character stands beside the page, or above it
+	split = split or half
 	page.Size = if not split then UDim2.fromScale(1, 1) elseif Ui.wide then UDim2.fromScale(.56, 1) else UDim2.fromScale(1, .62)
 	page.Position = if split and not Ui.wide then UDim2.fromScale(0, .38) else UDim2.new()
 	H.shade.Size = if split and Ui.wide then UDim2.new(.56, 200, 1, 200) else UDim2.new(1, 400, 1, 200)
@@ -151,8 +155,8 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 	Ui.again = nil
 	if screen == "play" then GuiService.SelectedObject = nil return end
 	Ui.again = function() Ui.draw(screen, st) end
-	local s, save, mid = Ui.s, st.save, screen == "pause" or screen == "results"
-	H.shade.BackgroundTransparency = if screen == "menu" or screen == "custom" then .75 elseif screen == "results" and st.result.show then .8 elseif split then .12 else .3
+	local s, save, mid = Ui.s, st.save, screen == "pause" or screen == "results" or screen == "vote" or screen == "tagpause"
+	H.shade.BackgroundTransparency = if screen == "menu" or screen == "custom" then .75 elseif screen == "results" and st.result.show then .8 elseif split then .12 elseif screen == "vote" then .4 else .3
 	mk("UIPadding", {PaddingLeft = UDim.new(0, 28 * s), PaddingRight = UDim.new(0, 20 * s), PaddingTop = UDim.new(0, 12 * s), PaddingBottom = UDim.new(0, 20 * s), Parent = page})
 	list(COL, 6 * s, {HorizontalAlignment = if mid then MID else Enum.HorizontalAlignment.Left,
 		VerticalAlignment = if screen == "menu" or mid then Enum.VerticalAlignment.Center else Enum.VerticalAlignment.Top}).Parent = page
@@ -162,7 +166,13 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		local b = if sub then label(2, sub, 15, RGB(200, 210, 230), 22) else nil
 		if mid then a.TextXAlignment = CENTER if b then b.TextXAlignment = CENTER end end
 	end
-	if screen == "menu" then
+	if TagUi.screens[screen] then
+		TagUi.screens[screen]({s = s, mk = mk, text = text, button = button, row = row, label = label, wide = Ui.wide, mid = function(o, list)
+			local f = row(o, 42, 8)
+			f:FindFirstChildOfClass("UIListLayout").HorizontalAlignment = MID
+			for i, q in list do button(f, q[1], q[2], q[3], nil, {w = 150, h = 40, order = i, color = q[4]}) end
+		end}, page, st)
+	elseif screen == "menu" then
 		local won, c = 0, {0, 0, 0, 0}
 		for _ in save.done do won += 1 end
 		for n, t in save.best do
@@ -172,19 +182,28 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		label(1, "SKYBREAK", 56, WHITE, 60)
 		label(2, "Run. Flip. Fall upwards.", 16, CY, 24)
 		local lv = st.index.levels[save.last]
-		button(page, "continue", nil, "PLAY", "Level " .. save.last .. ": " .. lv.name, {order = 3, h = 50, on = true, color = RGB(30, 140, 165)})
+		button(page, "quick", nil, "PARKOUR TAG", "quick play: find a match", {order = 2, h = 52, on = true, color = RGB(190, 40, 110)})
+		button(page, "continue", nil, "PLAY LEVELS", "Level " .. save.last .. ": " .. lv.name, {order = 3, h = 50, on = true, color = RGB(30, 140, 165)})
 		button(page, "levels", nil, "LEVEL SELECT", won .. " of 100 finished", {order = 4, h = 46})
-		button(page, "custom", nil, "RUNNER", #save.gems .. " shards found", {order = 5, h = 46})
-		button(page, "shop", nil, "SHOP", "🪙 " .. st.shop.coins .. " coins", {order = 6, h = 46, color = ShopUi.GOLD})
-		button(page, "settings", nil, "SETTINGS", nil, {order = 7, h = 34})
-		button(page, "controls", nil, "CONTROLS", nil, {order = 7, h = 34})
+		local ch = st.shop.char
+		local free = ch.level - LevelConfig.spent(ch.stats)
+		button(page, "char", nil, "CHARACTER", "level " .. ch.level .. (if free > 0 then '   <font color="#ff5050">● ' .. free .. " to spend</font>" else ""), {order = 4, h = 46, color = RGB(77, 255, 154)})
+		local pair = row(5, 48, 6)
+		pair.Size = UDim2.fromOffset(300 * s, 48 * s)
+		button(pair, "custom", nil, "RUNNER", #save.gems .. " shards", {w = 147, h = 46, order = 1})
+		button(pair, "shop", nil, "SHOP", "🪙 " .. st.shop.coins, {w = 147, h = 46, order = 2, color = ShopUi.GOLD})
+		local two = row(7, 36, 6)
+		two.Size = UDim2.fromOffset(300 * s, 36 * s)
+		button(two, "settings", nil, "SETTINGS", nil, {w = 147, h = 34, order = 1, size = 14})
+		button(two, "controls", nil, "CONTROLS", nil, {w = 147, h = 34, order = 2, size = 14})
+		button(page, "resume", nil, "BACK TO THE LOBBY", nil, {order = 7, h = 34, color = PK})
 		local t = {}
 		for i, q in MED do t[i] = string.format('<font color="%s">● %d</font>', hex(q[2]), c[i]) end
 		label(8, table.concat(t, "    "), 15)
 		if not st.safe then label(9, "Progress is not being saved in this session.", 12, RGB(255, 170, 120)) end
 	elseif screen == "pause" then
 		head("PAUSED", st.n .. "  " .. st.name)
-		for i, q in {{"resume", "RESUME"}, {"checkpoint", "RESTART AT CHECKPOINT"}, {"retry", "RESTART LEVEL"}, {"shop", "SHOP"}, {"settings", "SETTINGS"}, {"levels", "LEVEL SELECT"}, {"menu", "MAIN MENU"}} do
+		for i, q in {{"resume", "RESUME"}, {"checkpoint", "RESTART AT CHECKPOINT"}, {"retry", "RESTART LEVEL"}, {"shop", "SHOP"}, {"settings", "SETTINGS"}, {"levels", "LEVEL SELECT"}, {"menu", "LOBBY"}} do
 			button(page, q[1], nil, q[2], nil, {order = 2 + i, h = 38, color = if i == 7 then PK elseif i == 4 then ShopUi.GOLD else CY})
 		end
 	elseif screen == "levels" then
@@ -231,7 +250,9 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		flip("assist", "Camera follows you (touch, controller)", on(set.assist))
 		flip("invert", "Invert look up/down", on(set.invert))
 		flip("ghost", "Ghost of best run", on(set.ghost))
-		flip("quality", "Scenery", ({"LIGHT", "MEDIUM", "FULL"})[set.quality + 1])
+		flip("quality", "Graphics and scenery", ({"LIGHT", "MEDIUM", "FULL"})[set.quality + 1])
+		flip("effects", "Your own effects and dust", ({"LOW", "FULL"})[set.effects + 1])
+		flip("stats", "Character stats in Levels 1 to 100", on(set.stats))
 		flip("others", "Other runners' effects", ({"OFF", "REDUCED", "FULL"})[set.others + 1])
 		flip("all", "Unlock every level", on(set.all))
 		backRow(50)
@@ -255,7 +276,7 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 			{if T then "DRAG RIGHT SIDE" elseif P then "RIGHT STICK" else "MOUSE", "Look"}}
 		if not T and not P then table.insert(R, {"SHIFT", "Sprint"}) end
 		for _, q in {{"jump", "Jump, double jump, jump off walls and rails"}, {"slide", "Slide on the ground, slam in the air (level 61)"}, {"dash", "Air dash (level 31), through glowing walls (level 91)"},
-			{"grapple", "Hold to grapple, let go to launch (level 41)"}, {"slow", "Slow time (level 81)"}, {"trick", if T then "Trick in the air. Each tap is a different one" else "Front flip, backflip, spin, corkscrew in the air"},
+			{"grapple", "Hold to grapple, let go to launch (level 41)"}, {"slow", "Slow time (level 81). In tag: lunge or juke"}, {"trick", if T then "Trick in the air. Each tap is a different one" else "Front flip, backflip, spin, corkscrew in the air"},
 			{"restart", "Restart at checkpoint"}, {"pause", "Pause"}} do
 			table.insert(R, {L(q[1]), q[2]})
 		end
@@ -289,10 +310,11 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		for _, l in {sum.total, sum.coins, sum.why} do l.TextXAlignment = CENTER end
 		Ui.sum = sum
 		Ui.count(r, 0)
+		if r.points and r.points.xp then mline(9, "+" .. r.points.xp .. " XP" .. (if r.points.ups > 0 then "    LEVEL UP!  +" .. r.points.ups .. (if r.points.ups == 1 then " POINT" else " POINTS") else ""), 15, if r.points.ups > 0 then RGB(255, 217, 63) else DIM) end
 		if r.unlock ~= "" then mline(9, r.unlock, 15, CY) end
 		local f = row(10, 44, 6)
 		f:FindFirstChildOfClass("UIListLayout").HorizontalAlignment = MID
-		for i, q in {{"next", "NEXT LEVEL"}, {"retry", "RETRY"}, {"levels", "LEVELS"}, {"menu", "MENU"}} do
+		for i, q in {{"next", "NEXT LEVEL"}, {"retry", "RETRY"}, {"levels", "LEVELS"}, {"menu", "LOBBY"}} do
 			if i > 1 or st.n < 100 then button(f, q[1], nil, q[2], nil, {w = if Ui.wide then 140 else UDim2.new(.25, -6 * s, 1, 0), h = 42, order = i, size = 14, on = i == 1, color = if i == 4 then PK else RGB(30, 140, 165)}) end
 		end
 	end
@@ -350,6 +372,7 @@ end
 local movesKey
 function Ui.corner()
 	local t = Input.device == "touch"
+	TagUi.corner(t)
 	local y = 58 / hudScale.Scale + 42                 -- just under the pause button, whatever the scale
 	-- on a phone the thumbs need the bottom corners
 	H.card.Position = UDim2.new(.5, 0, 0, if t then y + 24 else 78)
@@ -361,19 +384,28 @@ function Ui.device()
 	movesKey = nil
 	H.cardKey = nil
 	local t = Input.device == "touch"
-	H.moves.Visible = not t
 	Ui.corner()
 	H.flow.Parent.Size = UDim2.fromOffset(if t then 180 else 280, 7)
 end
 local function set(o, k, v) if o[k] ~= v then o[k] = v end end
 function Ui.hud(g, dt)
 	local p, lv = g.p, g.lv
+	local level = g.mode == "level"
+	for _, k in {"time", "pace", "lvl", "cp"} do set(H[k], "Visible", level) end
+	set(H.flow.Parent, "Visible", level)
+	set(H.fs, "Visible", level)
+	set(H.moves, "Visible", Input.device ~= "touch" and g.mode ~= "tag")
+	set(ShopUi.H.side, "Visible", level)
+	set(ShopUi.H.chips, "Visible", level)
+	TagUi.hud(g, dt)
 	set(H.time, "Text", Ui.clock(p.time))
 	local m = Ui.medal(lv.times, p.time)
 	set(H.pace, "Text", if m < 5 then "● " .. Ui.clock(lv.times[m]) else "")
 	if m < 5 then H.pace.TextColor3 = MED[m][2] end
+	if level then
 	set(H.lvl, "Text", lv.n .. "  " .. lv.name)
 	set(H.cp, "Text", string.format("CHECKPOINT %d/%d%s", p.cp, #lv.cps - 1, if p.gem or table.find(g.save.gems, lv.n) then '  <font color="#ffd93f">◆</font>' else "  ◇"))
+	end
 	local pace = p:pace()
 	set(H.speed, "Text", string.format('%d<font size="14"> KM/H</font>', math.round(pace * 3.6)))
 	H.gauge.Size, H.gauge.BackgroundColor3 = UDim2.fromScale(math.min(1, pace / 22.5), 1), if p.flow_t > 0 then PK else CY
@@ -392,10 +424,10 @@ function Ui.hud(g, dt)
 	local n, k = lv.n, Input.keys()
 	local ready = {jump = p.djump > 0, slide = true, dash = p.dashes > 0, grapple = g.target ~= nil or p.state == "swing", slow = p.slow_cd <= 0}
 	if Input.device == "touch" then
-		for a in {dash = 1, grapple = 1, slow = 1} do k[a].TextTransparency = if ready[a] then 0 else .6 end
+		for a in {dash = 1, grapple = 1, slow = if level then 1 else nil} do k[a].TextTransparency = if ready[a] then 0 else .6 end
 		set(k.slide, "Text", if n >= 61 and p.state == "air" then "SLAM" else "SLIDE")
 	else
-		local list = {{"jump", "JUMP", 1}, {"slide", if n < 61 then "SLIDE" else "SLIDE / SLAM", 1}, {"dash", "DASH", 31}, {"grapple", "GRAPPLE", 41}, {"slow", "SLOW", 81}}
+		local list = {{"jump", "JUMP", 1}, {"slide", if n < 61 then "SLIDE" else "SLIDE / SLAM", 1}, {"dash", "DASH", 31}, {"grapple", "GRAPPLE", 41}, {"slow", "SLOW", if n > 100 then 9999 else 81}}
 		if movesKey ~= n then
 			movesKey = n
 			for _, c in H.moves:GetChildren() do if c:IsA("TextLabel") then c:Destroy() end end
@@ -411,9 +443,9 @@ function Ui.hud(g, dt)
 			if c then c.TextTransparency = if on then 0 else .6 end
 		end
 	end
-	ShopUi.hud(g, Input.device)
+	if level then ShopUi.hud(g, Input.device) end
 	-- title card
-	local a = if p.deaths == 0 and p.cp == 0 then math.clamp((7 - p.time) * 1.2, 0, 1) else 0
+	local a = if level and p.deaths == 0 and p.cp == 0 then math.clamp((7 - p.time) * 1.2, 0, 1) else 0
 	H.card.Visible = a > 0
 	H.card.GroupTransparency = 1 - a
 	if a > 0 and not H.cardKey then

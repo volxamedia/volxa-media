@@ -177,10 +177,10 @@ elseif mode == "save" then
 	R.open(FILE)
 	local G = R.G
 	local remotes = R.game.ReplicatedStorage.Remotes
-	local function saved()                         -- the server shuts down, and the player comes back on another one
-		R.close()
-		local d = serde.decode("json", R.db.SkybreakSave1p1)[1]
+	local KEY = "SkybreakProfiles1p1"
+	local function saved()                         -- the player leaves, and comes back
 		R.signal("Players.PlayerRemoving"):Fire(R.player)
+		local d = serde.decode("json", R.db.SkybreakProfiles1p1)[1].Data
 		R.signal("Players.PlayerAdded"):Fire(R.player)
 		return d
 	end
@@ -211,24 +211,25 @@ elseif mode == "save" then
 	check(d.best["1"] == 50 and #d.gems == 1 and d.score["1"] == 120, "a slower run keeps the best")
 	check(d.settings.mouse == 2 and d.settings.shake == 1 and d.settings.junk == nil and d.settings.invert == true, "settings are checked")
 	check(d.jacket == 1, "locked colours stay locked")
-	check(R.player.leaderstats.Level.Value == 2 and R.player.leaderstats.Shards.Value == 1, "leaderboard")
+	check(R.player.leaderstats.Level.Value == R.game:GetService("Players"):GetPlayers()[1]:GetAttribute("Char") and R.player.leaderstats.Shards.Value == 1, "leaderboard")
 	W.clock += 5
 	check(remotes.Ghost:InvokeServer(1) == '[[1,2,3,4,1]]', "ghost comes back")
 	-- next visit, first with the store down: play goes on and the old save must survive
 	R.signal("Players.PlayerRemoving"):Fire(R.player)
-	local before = R.db.SkybreakSave1p1
+	local before = serde.encode("json", serde.decode("json", R.db[KEY])[1].Data)
 	R.dbFail = true
 	R.signal("Players.PlayerAdded"):Fire(R.player)
 	check(serde.decode("json", remotes.Load:InvokeServer()).safe == false, "player is told")
 	R.dbFail = false
 	W.clock += 100
 	finish(1, 70, false, 0, nil)
-	R.close()
-	check(R.db.SkybreakSave1p1 == before, "a failed load never overwrites the save")
+	check(serde.decode("json", R.db[KEY])[1].Data.unlocked == 2 and #before == #serde.encode("json", serde.decode("json", R.db[KEY])[1].Data), "a failed load never overwrites the save")
 	R.signal("Players.PlayerRemoving"):Fire(R.player)
 	R.signal("Players.PlayerAdded"):Fire(R.player)
 	local q = serde.decode("json", remotes.Load:InvokeServer())
 	check(q.safe and q.d.unlocked == 2 and q.d.settings.mouse == 2, "save loads on the next visit")
+	R.close()                                     -- the server shuts down
+	check(serde.decode("json", R.db[KEY])[1].Data.unlocked == 2, "stored when the server closes")
 	print(n .. " save checks")
 end
 process.exit(if bad > 0 then 1 else 0)

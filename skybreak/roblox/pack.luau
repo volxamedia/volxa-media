@@ -13,7 +13,7 @@ local function service(name, props)
 	for k, v in props or {} do s[k] = v end
 	return s
 end
-service("Workspace", {StreamingEnabled = false, Gravity = 100})
+service("Workspace", {StreamingEnabled = true, Gravity = 100})
 service("Players", {CharacterAutoLoads = false})
 service("Lighting", {Technology = Enum.Technology.Future, ClockTime = 0, Brightness = 2})
 service("StarterGui", {ShowDevelopmentGui = false})
@@ -30,6 +30,21 @@ end
 shared.Parent = service("ReplicatedStorage")
 script("Script", "SkybreakServer", fs.readFile("src/Server.server.luau"), service("ServerScriptService"))
 for _, f in fs.readDir("server") do script("ModuleScript", f:match("^(%w+)%.luau$"), fs.readFile("server/" .. f), service("ServerScriptService")) end
+
+-- open source libraries, unchanged, with their licences (see roblox/CREDITS.md)
+local function lib(parent, list)
+	local box = Instance.new("Folder")
+	box.Name = "Lib"
+	for name, kids in list do
+		local m = script("ModuleScript", name, fs.readFile("lib/" .. name .. (if fs.isFile("lib/" .. name .. ".luau") then ".luau" else ".lua")), box)
+		for _, k in kids do script("ModuleScript", k, fs.readFile("lib/" .. k .. ".lua"), m) end
+	end
+	local c = Instance.new("StringValue")
+	c.Name, c.Value, c.Parent = "Credits", fs.readFile("CREDITS.md"), box
+	box.Parent = parent
+end
+lib(service("ServerScriptService"), {ProfileStore = {}})
+lib(shared, {Trove = {}, Spring = {}, CameraShaker = {"CameraShakeInstance", "CameraShakePresets"}})
 
 local player = Instance.new("StarterPlayerScripts")
 player.Parent = service("StarterPlayer")
