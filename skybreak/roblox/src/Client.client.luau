@@ -5,6 +5,7 @@ local Players, RS, Run = game:GetService("Players"), game:GetService("Replicated
 local StarterGui, GuiService, HttpService = game:GetService("StarterGui"), game:GetService("GuiService"), game:GetService("HttpService")
 local Shared = RS:WaitForChild("Skybreak")
 local S, Art, Poses = require(Shared.Sim), require(Shared.Art), require(Shared.Poses)
+local Moves, Avatar = require(Shared.Moves), require(Shared.Avatar)
 local Build, Runner, Input, Ui, Audio = require(Shared.Build), require(Shared.Runner), require(Shared.Input), require(Shared.Ui), require(Shared.Audio)
 local Remotes = RS:WaitForChild("Remotes")
 local player = Players.LocalPlayer
@@ -47,16 +48,31 @@ end
 local shadow = neon(Enum.PartType.Cylinder, V(.06, 2.6, 2.6), Color3.new())
 shadow.Material = Enum.Material.SmoothPlastic
 local rope = neon(Enum.PartType.Cylinder, V(1, .12, .12), Color3.new(1, 1, 1))
-local chest = nova:part("chest")
 local glow = Instance.new("PointLight")
-glow.Range, glow.Brightness, glow.Shadows, glow.Parent = 16, 1.3, false, chest
+glow.Range, glow.Brightness, glow.Shadows = 16, 1.3, false
 local trail = Instance.new("Trail")
+local dress
 do
 	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
-	a.Position, b.Position, a.Parent, b.Parent = V(0, 0, .45), V(0, 0, -.45), chest, chest
+	a.Position, b.Position = V(0, .45, 0), V(0, -.45, 0)
 	trail.Attachment0, trail.Attachment1, trail.Lifetime, trail.LightEmission, trail.FaceCamera = a, b, .5, 1, true
 	trail.Transparency, trail.WidthScale = NumberSequence.new(.45, 1), NumberSequence.new(1, .2)
-	trail.MinLength, trail.Parent = .05, chest
+	trail.MinLength = .05
+	-- the player's avatar arrives from the server a moment after joining; NOVA stands in until then, or if it never does
+	local mine
+	dress = function()
+		nova:wear(if set.avatar then mine else nil)
+		local c = nova:part("chest")
+		glow.Parent, a.Parent, b.Parent, trail.Parent = c, c, c, c
+	end
+	dress()
+	task.spawn(function()
+		local box = RS:WaitForChild("Avatars", 20)
+		local m = box and box:WaitForChild(tostring(player.UserId), 30)
+		if not m then return end
+		local ok, a2 = pcall(function() return Avatar.new(m:Clone(), Poses.BONES, stage) end)
+		if ok and a2 then mine = a2 dress() end
+	end)
 end
 local puffs, puffN = {}, 0
 for i = 1, 14 do
@@ -103,7 +119,12 @@ function G:load(n)
 	self.trim, self.accent = col(self.pal.trim), col(self.pal.accent)
 	if self.view then self.view:destroy() end
 	self.view = Build.load(lv, self.style, ({.3, .6, 1})[set.quality + 1] * (if Input.device == "touch" then .6 else 1))
-	glow.Color, rope.Color = self.trim, self.accent
+	local real = Build.real(self.style)
+	self.real, glow.Enabled = real, not real
+	glow.Color = self.trim
+	rope.Color, rope.Material = if real then Color3.fromRGB(196, 170, 128) else self.accent, if real then Enum.Material.Fabric else Enum.Material.Neon
+	trail.LightEmission = if real then 0 else 1
+	for _, q in puffs do q[2].LightEmission = if real then .15 else .8 end
 	Audio.music(w - 1)
 	Input.arrange(n)
 	self:begin()
@@ -204,7 +225,8 @@ Ui.press = function(k, v)
 		Remotes.Set:FireServer(k, v)
 		G:draw(true)
 	elseif k == "tog" then
-		if v == "quality" then set.quality = (set.quality + 1) % 3 G.stale = true else set[v] = not set[v] end
+		if v == "avatar" then set.avatar = not set.avatar dress() Remotes.Set:FireServer("settings", set)
+		elseif v == "quality" then set.quality = (set.quality + 1) % 3 G.stale = true else set[v] = not set[v] end
 		if v == "all" then Remotes.Set:FireServer("settings", set) end
 		G:draw(true)
 	elseif k == "inc" or k == "dec" then
@@ -223,7 +245,7 @@ local ALIAS = {slidejump = {"jump", 1, .85}, mantle = {"vault", .8, 1.1}, railof
 	bars = {"vault", .9, 1.35}, scale = {"wallrun", .8, 1.2}, leap = {"wallrun", .8, 1.4}, trickstart = {"trick", 1, 1}}
 local PURE = {checkpoint = true, gem = true, flow = true, finish = true}
 local RGB = Color3.fromRGB
-local DUST, SPARK, GOLD = RGB(190, 190, 200), RGB(255, 215, 130), RGB(255, 230, 130)
+local DUST, SPARK, GOLD = RGB(196, 188, 176), RGB(255, 215, 130), RGB(255, 230, 130)
 function G:event(name, val, x, y, z)
 	local p, q, r = self.p, V(x, y, z), V(x, y, z + 1)
 	local function bump(v) self.shake = math.max(self.shake, v) end
@@ -299,7 +321,14 @@ function G:event(name, val, x, y, z)
 	self.shake = if set.shake > 0 then math.min(self.shake, .5) else 0
 end
 function G:restyle(name, val)                   -- free style: the next vault, twist, flip or roll
-	if name == "land" and val > 3.2 and self.p:speed() > 7 then name = "roll" end
+	-- roll out of any real drop, and out of every second slide
+	if name == "land" and val > 1.3 and self.p:speed() > 4.5 or name == "slideout" and self.slideN % 2 == 0 and self.p:speed() > 6 then
+		self.rollN, self.rolls = (self.rollN or 0) % 2 + 1, (self.rolls or 0) + 1
+		self.style1 = {turn = 0, roll = if name == "land" then self.rollN else 3, secs = if name == "land" then .5 else .42, u = 0, name = "roll"}
+		Audio.play("vault", .5, .8)
+		return
+	end
+	if name == "roll" or name == "slideout" then return end
 	local L = Poses.STYLE[name]
 	if L then
 		self.styleN += 1
@@ -457,13 +486,14 @@ function G:runner(dt, pos)
 	elseif res then pose = P.cheer
 	elseif st == "ground" then
 		if p.sliding then
-			pose, rate = P.slide, 22
-			if sp > 5 and dt > 0 and math.random() < .3 then burst(foot, 2, SPARK, 1.5, 2 * p.g, .05, .35, 6) end
+			if not self.wasSlide then self.slideN = (self.slideN or 0) + 1 end
+			pose, rate = Moves.slide((self.slideN - 1) % Moves.SLIDES + 1, self.t), 20
+			if sp > 5 and dt > 0 and math.random() < 34 * dt then burst(foot, 3, if self.real then DUST else SPARK, 2.4, 1.6 * p.g, if self.real then .16 else .05, .5, 4) end
 		elseif p.stumble > 0 then pose = P.stumble
 		elseif sp < .9 then pose, rate = Poses.idle_pose(self.t), 10
 		else
 			self.phase += sp * dt / (2.3 + sp * .13)
-			pose, rate = Poses.run_pose(self.phase, math.min(1.35, sp / 11)), 30
+			pose, rate = Moves.run(self.phase, math.min(1.3, sp / 11.5), p.flow_t > 0 and sp > 11), 30
 			if self.landT > 0 then pose = P.land end
 		end
 	elseif st == "wall" then
@@ -487,8 +517,19 @@ function G:runner(dt, pos)
 		rate = if st == "dash" or st == "climb" or st == "slam" then 24 else 11
 	end
 	if self.screen ~= "play" and not res and st == "air" then pose = Poses.idle_pose(self.t) end
+	if self.wasSlide and not p.sliding and st == "ground" and p.dead <= 0 then self:restyle("slideout") end
+	self.wasSlide = p.sliding and st == "ground"
 	local o = self.style1
-	if o then
+	if o and o.roll then
+		o.u += dt / o.secs
+		if o.u >= 1 or st ~= "ground" or p.dead > 0 or p.sliding or p.stumble > 0 then
+			self.style1 = nil
+		else
+			pose, rate = Moves.roll(o.u), 28
+			flip = Moves.turn(o.roll, o.u)
+			if dt > 0 and math.random() < 30 * dt then burst(foot, 2, DUST, 1.8, .9 * p.g, .13, .4, 3) end
+		end
+	elseif o then
 		local free = (if o.name == "vault" or o.name == "roll" then st == "ground" or st == "climb" else st == "air") and not p.sliding
 		o.u += dt / o.secs * (if free then 1 else 3)
 		if o.u >= 1 or p.trick ~= 0 or p.dead > 0 or not free and o.turn == 0 then
@@ -499,6 +540,8 @@ function G:runner(dt, pos)
 		end
 	end
 	self.landT -= dt
+	-- lean into the turn like a motorbike
+	self.bank = (self.bank or 0) + ((if st == "ground" and sp > 3 and not flip then clamp(d * 1.5, -.42, .42) else 0) - (self.bank or 0)) * (1 - exp(-9 * dt))
 	if math.floor(self.phase * 2) ~= math.floor(cyc * 2) then
 		self.side = 1 - self.side
 		Audio.play("step" .. self.side, 1, rnd(.85, 1.15) * (if st == "bars" then 1.7 else 1))
@@ -509,7 +552,7 @@ function G:runner(dt, pos)
 	self.squashV *= exp(-15 * dt)
 	self.squash = clamp(self.squash + self.squashV * dt, .72, 1.25)
 	local fx, fy = cos(self.face), sin(self.face)
-	local roll, ex = ax(fx, fy, 0, self.roll), CF()
+	local roll, ex = ax(fx, fy, 0, self.roll), ax(fx, fy, 0, -self.bank * p.g)
 	if st == "swing" and p.anchor then
 		local A = self.lv.anchors[p.anchor + 1]
 		local v, u = V(A[1], A[2], A[3]) - pos, roll * V(0, 0, 1)
@@ -522,10 +565,10 @@ function G:runner(dt, pos)
 	local q = ex * roll * ax(0, 0, 1, self.face - math.pi / 2)
 	local hang = if st == "bars" then S.HANG else 0
 	nova:paint(col(Poses.JACKETS[self.save.jacket][2]), self:color())
-	if p.dead > 0 then nova:hide() else nova:place(q + pos + V(0, 0, hang) - q:VectorToWorldSpace(V(0, 0, 1)) * (p.H + hang), self.squash) end
+	if p.dead > 0 then nova:hide() else nova:place(q + pos + V(0, 0, hang) - q:VectorToWorldSpace(V(0, 0, 1)) * (p.H + hang), self.squash, st == "bars", if st ~= "ground" then nil elseif p.sliding or self.style1 and self.style1.roll then "touch" else "above") end
 	if st == "swing" and p.anchor and p.dead <= 0 then
 		local A = self.lv.anchors[p.anchor + 1]
-		local a, b = Build.pos((nova:hand())), Build.pos(V(A[1], A[2], A[3]))
+		local a, b = nova:hand(), Build.pos(V(A[1], A[2], A[3]))
 		rope.Size = V((b - a).Magnitude, .14, .14)
 		rope.CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0)
 		rope.Transparency = 0
@@ -546,10 +589,18 @@ function G:camera(dt, pos, show)
 	local asp = view.X / math.max(1, view.Y)
 	local want = if show then 3.7 else 5.4 + math.min(1.6, math.max(0, p:speed() - 9) * .12) + (if p.state == "swing" or p.state == "rail" or p.state == "bars" then 1 else 0)
 	local sh = if show then (if asp > 1 then -1.35 else 0) else .25
-	self.low += ((if p.state == "bars" then 1 else 0) - self.low) * (1 - exp(-(if p.state == "bars" then 6 else 1.8) * dt))
+	-- drop the camera under the bars, and close to the ground for slides and rolls
+	local low = if p.state == "bars" then 1 elseif p.sliding then .5 elseif self.style1 and self.style1.roll then .34 else 0
+	self.low += (low - self.low) * (1 - exp(-(if low > self.low then 7 else 2.6) * dt))
 	local b = look * -want + up * (if show then .1 else .55 - 1.9 * self.low) + right * sh
+	-- under something low, or against it: come down level behind the runner and follow through the gap
+	local level = f * -want + up * .22 + right * sh
+	local steep, straight = ray(head, b.Unit, b.Magnitude, .28), ray(pos, level.Unit, level.Magnitude, .16)
+	local under = not show and (p.sliding and straight > steep * .8 or steep < 2.6 and straight > steep + .3)
+	self.flat = (self.flat or 0) + ((if under then 1 else 0) - (self.flat or 0)) * (1 - exp(-(if under then 22 else 4) * dt))
+	b, head = b:Lerp(level, self.flat), head:Lerp(pos, self.flat)
 	local L, d = b.Magnitude, b.Unit
-	local hit = math.max(0, ray(head, d, L, .28) - .05)
+	local hit = math.max(0, ray(head, d, L, .28 - .12 * self.flat) - .05)
 	self.dist = if hit < self.dist then hit else self.dist + (hit - self.dist) * (1 - exp(-6 * dt))
 	local eye = head + d * math.min(self.dist, hit)
 	if self.shake > .001 then
@@ -559,9 +610,11 @@ function G:camera(dt, pos, show)
 	end
 	self.eye = eye
 	nova:fade(if (eye - head).Magnitude < 1.7 then .75 else 0)
+	local lp = self.pitch * (1 - .85 * self.flat)          -- look ahead, not at the floor, while down there
+	look, cup = f * cos(lp) + up * sin(lp), up * cos(lp) - f * sin(lp)
 	local ct, st = cos(self.tilt), sin(self.tilt)
 	local R, U = right * ct + cup * st, cup * ct - right * st
-	local fov = if show then 70 else 86 + math.min(16, math.max(0, p:speed() - 9) * 1.5) + (if p.flow_t > 0 then 7 else 0) + (if p.state == "dash" then 9 else 0) - (if p.slow_t > 0 then 6 else 0)
+	local fov = if show then 70 else 86 + math.min(16, math.max(0, p:speed() - 9) * 1.5) + (if p.flow_t > 0 then 7 else 0) + (if p.state == "dash" then 9 elseif p.sliding then 5 else 0) - (if p.slow_t > 0 then 6 else 0)
 	self.fov += (fov - self.fov) * (1 - exp(-7 * dt))
 	local ty = math.min(.95, math.tan(math.min(130, self.fov * set.fov) * math.pi / 360) / asp)
 	cam.CameraType = Enum.CameraType.Scriptable
@@ -577,7 +630,7 @@ function G:effects(pos)
 		local k = math.max(0, ray - p.H) / 26
 		shadow.Size = V(.06, 2.5 + 3 * k, 2.5 + 3 * k)
 		shadow.CFrame = CF(Build.pos(pos - V(0, 0, p.g * (ray - .02)))) * CFrame.Angles(0, 0, math.pi / 2)
-		shadow.Transparency = .45 + .45 * k
+		shadow.Transparency = (if self.real then .62 else .45) + .36 * k
 	else
 		shadow.Transparency = 1
 	end
@@ -585,6 +638,7 @@ function G:effects(pos)
 	local wide = if flow then 1 else clamp((p:speed() - 10) / 8, 0, 1) * .5
 	trail.Enabled = p.dead <= 0 and wide > .02 and self.screen == "play"
 	trail.Color = ColorSequence.new(self:color())
+	trail.Transparency = NumberSequence.new(if self.real and not flow then .8 else .45, 1)
 	trail.WidthScale = NumberSequence.new(math.max(.02, wide), .1)
 end
 

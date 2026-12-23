@@ -63,7 +63,26 @@ if mode == "menus" then
 	check(G.screen == "pause", "Roblox menu pauses")
 	W.menu = false
 	print(n .. " menu checks, " .. seen .. " buttons pressed")
+	-- the player's avatar runs; NOVA stands in when it is switched off
+	local body
+	for _, d in R.game.Workspace:GetDescendants() do if d.Name == "UpperTorso" then body = d end end
+	check(body, "avatar arrived")
+	local cam = R.game.Workspace:FindFirstChildOfClass("Camera")
+	local function near()
+		W.keep = true frames(2) W.keep = false
+		return (body.CFrame.Position - cam.CFrame.Position).Magnitude < 60
+	end
+	G:play(1) frames(20)
+	local Ui = R.require(R.game:GetService("ReplicatedStorage").Skybreak.Ui)
+	if not G.save.settings.avatar then Ui.press("tog", "avatar") end      -- every button was pressed above
+	check(near(), "avatar is on the course")
+	W.keep = true
+	Ui.press("tog", "avatar")
+	check(G.save.settings.avatar == false and not near(), "avatar put away")
+	Ui.press("tog", "avatar")
+	check(near(), "avatar back")
 elseif mode == "input" then
+	R.noAvatar = true                               -- this part runs as if the avatar never came
 	R.open(FILE)
 	local G = R.G
 	local I = R.require(R.game.ReplicatedStorage.Skybreak.Input)

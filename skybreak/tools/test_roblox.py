@@ -10,6 +10,7 @@ import sys
 import tempfile
 from multiprocessing import Pool
 import test_web as T
+T.DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'roblox', 'levels_hard.json')))['levels']
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if __name__ == '__main__':

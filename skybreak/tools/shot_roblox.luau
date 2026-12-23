@@ -37,7 +37,8 @@ for i = 6, #a do
 	G:load(n)
 	R.world.keep = false
 	G:play(n)
-	local k, idle, secs = 0, 12, tonumber(what)
+	local want, held = what:match("^~(%a+)"), 0          -- ~slide, ~roll, ~bars: the first time that move is in full swing
+	local k, idle, secs = 0, 12, if want then 60 else tonumber(what)
 	G.auto = function(inp)
 		inp:clear()
 		if idle > 0 then idle -= 1 return end
@@ -49,6 +50,11 @@ for i = 6, #a do
 		-- the bot does not look around, so turn the camera to where it runs
 		if G.p:speed() > 3 then G.yaw += ((math.atan2(G.p.vy, G.p.vx) - G.yaw + math.pi) % (2 * math.pi) - math.pi) * .06 end
 		R.frame(1 / 60)
+		if want then
+			local on = if want == "slide" then G.p.sliding elseif want == "roll" then G.style1 and G.style1.roll else G.p.state == want
+			held = if on then held + 1 else 0
+			if held == 14 then break end
+		end
 	end
 	if not secs then G:go(what) for _ = 1, 30 do R.frame(1 / 60) end end
 	R.world.keep = true
@@ -64,7 +70,7 @@ for i = 6, #a do
 	for _, f in {G.view.folder, R.game.Workspace.Stage} do
 		for _, p in f:GetDescendants() do
 			if p:IsA("BasePart") and p.Transparency < .98 then
-				local shape = if p.ClassName == "WedgePart" then "wedge" elseif p:FindFirstChildOfClass("SpecialMesh") then "ball" else ({Ball = "ball", Cylinder = "cyl", Block = "box"})[p.Shape.Name]
+				local shape = if p.ClassName == "MeshPart" then "box" elseif p.ClassName == "WedgePart" then "wedge" elseif p:FindFirstChildOfClass("SpecialMesh") then "ball" else ({Ball = "ball", Cylinder = "cyl", Block = "box"})[p.Shape.Name]
 				table.insert(shot.parts, {shape, {p.CFrame:GetComponents()}, {p.Size.X, p.Size.Y, p.Size.Z}, c3(p.Color), p.Material.Name, p.Transparency})
 			end
 		end

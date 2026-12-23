@@ -15,7 +15,7 @@ local function service(name, props)
 end
 service("Workspace", {StreamingEnabled = false, Gravity = 100})
 service("Players", {CharacterAutoLoads = false})
-service("Lighting", {Technology = Enum.Technology.ShadowMap, ClockTime = 0, Brightness = 2})
+service("Lighting", {Technology = Enum.Technology.Future, ClockTime = 0, Brightness = 2})
 service("StarterGui", {ShowDevelopmentGui = false})
 service("SoundService")
 

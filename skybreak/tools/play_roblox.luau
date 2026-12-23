@@ -3,6 +3,7 @@ local fs, process, serde = require("@lune/fs"), require("@lune/process"), requir
 local R = require("./fake_roblox")
 local W = R.world
 R.open("roblox/SKYBREAK.rbxl")
+local close = 0
 local G, Ui = R.G, R.require(R.game:GetService("ReplicatedStorage").Skybreak.Ui)
 local bad, most, frames, t0 = 0, 0, 0, os.clock()
 local function check(ok, ...) if not ok then bad += 1 print("FAIL", ...) end end
@@ -27,6 +28,7 @@ for _, r in runs do
 		R.frame(1 / 15)
 		cap += 1
 		frames += 1
+		if (G.eye - require("@lune/roblox").Vector3.new(G.p.x, G.p.y, G.p.z)).Magnitude < 1.7 then close += 1 end
 	end
 	check(G.screen == "results" and G.result, r.n, "never finished", G.screen, G.p.why)
 	if G.result then
@@ -37,5 +39,5 @@ for _, r in runs do
 	for _, v in {cam.CFrame:GetComponents()} do check(v == v and math.abs(v) < 1e5, r.n, "camera") end
 	G.auto = nil
 end
-print(string.format("%d levels played in the client: %d frames, up to %d parts, %.1f s", #runs, frames, most, os.clock() - t0))
+print(string.format("%d levels played in the client: %d frames, up to %d parts, camera close %.1f%%, a roll every %.0f s, %.1f s", #runs, frames, most, close / frames * 100, frames / 15 / math.max(1, G.rolls or 0), os.clock() - t0))
 process.exit(if bad > 0 then 1 else 0)

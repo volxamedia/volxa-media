@@ -226,9 +226,10 @@ function Ui.draw(screen, st)                    -- st: everything the menus show
 		backRow(50)
 	elseif screen == "custom" then
 		head("RUNNER", "Hidden shards unlock colours: " .. #save.gems .. " of 100 found")
-		for i, q in {{"jacket", "JACKET", Poses.JACKETS, Poses.JACKET_NEED}, {"trail", "SCARF AND TRAIL", Poses.TRAILS, Poses.TRAIL_NEED}} do
-			label(i * 2 + 1, q[2], 14)
-			local grid = row(i * 2 + 2, 0, 6, UDim2.fromOffset(104 * s, 46 * s))
+		button(page, "tog", "avatar", if save.settings.avatar then "RUNNING AS: YOUR AVATAR" else "RUNNING AS: NOVA", "tap to change", {order = 3, h = 46, on = true, color = RGB(30, 140, 165)})
+		for i, q in {{"jacket", "NOVA'S JACKET", Poses.JACKETS, Poses.JACKET_NEED}, {"trail", "TRAIL", Poses.TRAILS, Poses.TRAIL_NEED}} do
+			label(i * 2 + 2, q[2], 14)
+			local grid = row(i * 2 + 3, 0, 6, UDim2.fromOffset(104 * s, 46 * s))
 			for j, c in q[3] do
 				local ok = #save.gems >= q[4][j]
 				button(grid, q[1], j, if ok then c[1] else q[4][j] .. " shards", if save[q[1]] == j then "equipped" else nil, {order = j, off = not ok, size = 13, on = save[q[1]] == j,

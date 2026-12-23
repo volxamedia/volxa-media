@@ -2,6 +2,7 @@
 -- Turns a level into Roblox parts and moves the machines every frame.
 local Lighting = game:GetService("Lighting")
 local Sim, Art, Parts = require(script.Parent.Sim), require(script.Parent.Art), require(script.Parent.Parts)
+local Real = require(script.Parent.Real)
 local V, CF = Vector3.new, CFrame.new
 local TAU = math.pi * 2
 local Build = {}
@@ -25,7 +26,7 @@ end
 Build.color = color
 
 local M = Enum.Material
-local LOOK = {      -- wall material, time of day, brightness, shade, haze
+local LOOK = {      -- worlds 8 to 10, lights on: wall material, time of day, brightness, shade, haze
 	neon = {M.Concrete, 0, 2, Color3.fromRGB(122, 108, 165), .30},
 	subway = {M.Brick, 0, 2, Color3.fromRGB(140, 130, 112), .38},
 	crystal = {M.Slate, 17.3, 2.4, Color3.fromRGB(150, 115, 155), .32},
@@ -39,6 +40,7 @@ local LOOK = {      -- wall material, time of day, brightness, shade, haze
 }
 
 local function palette(style)
+	if Real.WORLDS[style] then return Real.palette(style) end
 	local p, body = Art.PALETTES[style], LOOK[style][1]
 	local lava = style == "volcano"
 	return {
@@ -53,7 +55,7 @@ local function palette(style)
 	}
 end
 
-local SOLID = {body = true, top = true, dark = true}
+local SOLID = {body = true, top = true, dark = true, prop = true, prop2 = true, wood = true, concrete = true, steel = true, leaf = true, leaf2 = true, w1 = true, w2 = true, w3 = true, w4 = true}
 function Build.part(q, pal, parent, shadow)
 	local c, s = pal[q.slot], q.size
 	local p
@@ -75,7 +77,7 @@ function Build.part(q, pal, parent, shadow)
 	end
 	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Locked = true, false, false, false, true
 	p.CastShadow = shadow and SOLID[q.slot] or false
-	p.Color, p.Material, p.Transparency = c[1], c[2], c[3] or 0
+	p.Color, p.Material, p.Transparency, p.Reflectance = c[1], c[2], c[3] or 0, c[4] or 0
 	p.Size = s * K
 	p.CFrame = Build.cf(q.cf)
 	p.Parent = parent
@@ -132,11 +134,38 @@ local fresh = function(class, parent)
 	o.Parent = parent
 	return o
 end
+local function daylight(l)
+	local time, bright, amb, out, haze, air, cover, sun = table.unpack(l)
+	Lighting.ClockTime, Lighting.Brightness, Lighting.GeographicLatitude = time, bright, 28
+	Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.ColorShift_Top = amb, out, Color3.new()
+	Lighting.GlobalShadows, Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale, Lighting.ShadowSoftness = true, 1, 1, .15
+	local a = fresh("Atmosphere", Lighting)
+	a.Density, a.Offset, a.Haze, a.Glare, a.Color, a.Decay = haze, .2, 1.6, .15, air, Color3.fromRGB(120, 140, 170)
+	local s = fresh("Sky", Lighting)
+	s.StarCount, s.SunAngularSize, s.MoonAngularSize = 3000, 11, 11
+	local b = fresh("BloomEffect", Lighting)
+	b.Intensity, b.Size, b.Threshold = .25, 18, 2.2
+	local c = fresh("ColorCorrectionEffect", Lighting)
+	c.Contrast, c.Saturation, c.TintColor = .10, .08, sun
+	local r = fresh("SunRaysEffect", Lighting)
+	r.Enabled, r.Intensity, r.Spread = true, .06, .7
+	return cover, air
+end
+local function clouds(cover, tone)
+	local t = workspace:FindFirstChildOfClass("Terrain")
+	if not t then return end
+	local c = fresh("Clouds", t)
+	c.Enabled, c.Cover, c.Density, c.Color = cover ~= nil, cover or 0, .6, tone or Color3.new(1, 1, 1)
+end
+function Build.real(style) return Real.WORLDS[style] ~= nil end
 function Build.mood(style)
+	if Real.WORLDS[style] then return clouds(daylight(Real.WORLDS[style].light)) end
+	clouds(nil)
+	fresh("SunRaysEffect", Lighting).Enabled = false
 	local p, k = Art.PALETTES[style], LOOK[style]
 	Lighting.ClockTime, Lighting.Brightness, Lighting.GeographicLatitude = k[2], k[3], 24
 	Lighting.Ambient, Lighting.OutdoorAmbient = k[4], k[4]
-	Lighting.GlobalShadows, Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale = true, .3, .4
+	Lighting.GlobalShadows, Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale = true, .3, .5
 	Lighting.ColorShift_Top = color(p.sun, .25)
 	local a = fresh("Atmosphere", Lighting)
 	a.Density, a.Offset, a.Haze, a.Glare = k[5], .1, 2.2, 0
@@ -144,7 +173,7 @@ function Build.mood(style)
 	local s = fresh("Sky", Lighting)
 	s.StarCount, s.SunAngularSize, s.MoonAngularSize = if p.stars == 1 then 5000 else 0, 0, 0
 	local b = fresh("BloomEffect", Lighting)
-	b.Intensity, b.Size, b.Threshold = .7, 28, 1.4
+	b.Intensity, b.Size, b.Threshold = .9, 32, 1.3
 	local c = fresh("ColorCorrectionEffect", Lighting)
 	c.Contrast, c.Saturation, c.TintColor = .08, .12, Color3.new(1, 1, 1):Lerp(color(p.sun), .25)
 	return c
@@ -162,19 +191,26 @@ function Build.load(lv, style, detail)
 	local pal = palette(style)
 	v.folder, v.pal = folder, pal
 
+	local real = Build.real(style)
+	local ground = 1e9
+	for _, p in lv.path do ground = math.min(ground, p[3]) end
+	ground -= if real then Real.WORLDS[style].deep else 0
 	local m, gears = Parts.new(), {}
 	local art = setmetatable({lv = lv, style = style, pal = Art.PALETTES[style]}, Art.LevelView)
-	for _, b in lv.boxes do
+	for i, b in lv.boxes do
+		local from = #m.list
 		if b.motion or b.collapse then
 			local key = string.format("%.2f,%.2f", b.x, b.y)
 			if b.role ~= "gear" or not gears[key] then          -- two crossed boxes make one gear
 				if b.role == "gear" then gears[key] = true end
-				table.insert(v.movers, {b = b, s = 1, g = Build.group(Art.draw_mover(b, style).list, pal, folder, true)})
+				table.insert(v.movers, {b = b, s = 1, g = Build.group((if real then Real.warn(Art.draw_mover(b, style).list, b.role) else Art.draw_mover(b, style).list), pal, folder, true)})
 				art:_posts(m, b)
 			end
 		else
-			Art.draw_static(m, b, style)
+			Art.draw_static(m, b, if real then "" else style)
+			if real then Real.warn({table.unpack(m.list, from + 1)}, b.role) end
 		end
+		if real then Real.support(m, lv, b, style, ground, i) end
 	end
 	for _, r in lv.rails do art:_rail(m, r) end
 	for _, a in lv.anchors do
@@ -185,8 +221,9 @@ function Build.load(lv, style, detail)
 	end
 	for _, q in m.list do Build.part(q, pal, folder, true) end
 	local props = Parts.new()
-	Art.Props.new(props, lv, style):build(detail)
-	for _, q in props.list do Build.part(q, pal, folder, false) end
+	local around = Art.Props.new(props, lv, style)
+	if real then Real.scenery(props, around, lv, style, detail, ground) else around:build(detail) end
+	for _, q in props.list do Build.part(q, pal, folder, real and math.max(q.size.X, q.size.Y, q.size.Z) > 3) end
 	v.count = #m.list + #props.list
 
 	-- checkpoints, the finish portal and the hidden shard
@@ -233,6 +270,7 @@ function View:chaser()
 	local ch = self.lv.chase
 	if not ch then return end
 	local m, k = Parts.new(), ch.kind
+	local real = Build.real(self.style)
 	if k == "lava" then
 		local lo, hi = V(1e9, 1e9, 0), V(-1e9, -1e9, 0)
 		for _, p in self.lv.path do lo, hi = lo:Min(V(p[1], p[2], 0)), hi:Max(V(p[1], p[2], 0)) end
@@ -262,12 +300,12 @@ function View:chaser()
 		end
 	else                                              -- storm, quake, shadow, time, glitch: a rolling wall of debris
 		local r = Art._Random.new(self.lv.n)
-		local set = if k == "shadow" then {"dark", "dark", "dark", "phase"} else {"dark", "prop", "body", "hazard", "accent"}
+		local set = if real then {"prop", "w1", "w2", "body", "w4"} elseif k == "shadow" then {"dark", "dark", "dark", "phase"} else {"dark", "prop", "body", "hazard", "accent"}
 		for _ = 1, 70 do
 			local e = r:uniform(.3, 1.6)
 			m:box({r:uniform(-9, 0), r:uniform(-11, 11), r:uniform(-7, 13)}, {e, e * r:uniform(.4, 1.6), e}, r:choice(set), r:uniform(0, 3))
 		end
-		m:put("box", CF(0, 0, 3), V(.05, 26, 22), "glass")
+		if not real then m:put("box", CF(0, 0, 3), V(.05, 26, 22), "glass") end
 	end
 	self.chase = Build.group(m.list, self.pal, self.folder)
 end

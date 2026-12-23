@@ -55,7 +55,7 @@ for _, t in {"a", "b"} do
 end
 
 function Runner.new(parent, ghost)
-	local r = setmetatable({parts = {}, cur = {}, z = 0, w = {}}, Runner)
+	local r = setmetatable({parts = {}, cur = {}, out = {}, z = 0, w = {}}, Runner)
 	local M = Enum.Material
 	local C = Color3.new
 	local G = C(.6, .85, 1)
@@ -94,6 +94,7 @@ function Runner:pose(pose, scarf, dt, rate, flip)
 		q = self.cur[i]:Lerp(q, if i > #BONES - 2 * Poses.SCARF then ks else k)
 		self.cur[i] = q
 		if i == 1 and flip then q = flip * q end
+		self.out[i] = q
 		local h = b[2]
 		local l = CF(h) * q * CF(-h)
 		if i == 1 then l += V(0, 0, self.z) end
@@ -102,7 +103,22 @@ function Runner:pose(pose, scarf, dt, rate, flip)
 end
 
 -- model: where the feet are. squash: >1 stretched, <1 squashed
-function Runner:place(model, squash)
+function Runner:wear(avatar)                     -- swap NOVA's parts for the player's avatar, or back (nil)
+	if self.avatar and self.avatar ~= avatar then self.avatar:hide() end
+	self.avatar, self.a = avatar, nil
+	if avatar then
+		for i in SPEC do self.cfs[i] = CF(0, 60000, 0) end
+		workspace:BulkMoveTo(self.parts, self.cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+-- ground: "touch" keeps the body exactly on the floor (slides, rolls), "above" only stops it sinking in
+function Runner:place(model, squash, hanging, ground)
+	self.at = model
+	if self.avatar then
+		local reach
+		if hanging then for _, b in {"hand.L", "hand.R"} do reach = math.max(reach or -9, (self.w[id[b]] * V(.27 * (if b == "hand.R" then 1 else -1), .03, .84)).Z) end end
+		return self.avatar:place(model, self.out, self.z, reach and reach * Build.K, ground)
+	end
 	local wide = 1 / math.sqrt(squash)
 	local k = V(wide, wide, squash)
 	for i, q in SPEC do
@@ -110,12 +126,13 @@ function Runner:place(model, squash)
 		self.cfs[i] = Build.cf(model * (c.Rotation + c.Position * k))
 	end
 	workspace:BulkMoveTo(self.parts, self.cfs, Enum.BulkMoveMode.FireCFrameChanged)
-	self.at = model
 end
 
-function Runner:hand() return self.at * self.w[id["hand.R"]] * V(.27, .04, .8) end
+-- in studs
+function Runner:hand() return if self.avatar then self.avatar:hand() else Build.pos(self.at * self.w[id["hand.R"]] * V(.27, .04, .8)) end
 
 function Runner:hide()
+	if self.avatar then return self.avatar:hide() end
 	for i in SPEC do self.cfs[i] = CF(0, 60000, 0) end
 	workspace:BulkMoveTo(self.parts, self.cfs, Enum.BulkMoveMode.FireCFrameChanged)
 end
@@ -124,10 +141,11 @@ end
 function Runner:fade(a)
 	if self.a == a then return end
 	self.a = a
-	for _, p in self.parts do p.LocalTransparencyModifier = a end
+	for _, p in if self.avatar then self.avatar.parts else self.parts do p.LocalTransparencyModifier = a end
 end
 
 function Runner:part(bone)
+	if self.avatar then return self.avatar.chest end
 	for i, q in SPEC do if q[1] == id[bone] then return self.parts[i] end end
 end
 

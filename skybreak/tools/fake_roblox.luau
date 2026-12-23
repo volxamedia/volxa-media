@@ -116,6 +116,50 @@ roblox.implementMethod("RemoteFunction", "InvokeServer", function(o, ...) return
 local wires = {}
 imitate("RemoteEvent", "OnServerEvent", function(o) wires[o.Name] = wires[o.Name] or signal("wire" .. o.Name) return wires[o.Name] end)
 roblox.implementMethod("RemoteEvent", "FireServer", function(o, ...) R.sent = (R.sent or 0) + 1 wires[o.Name]:Fire(R.player, ...) end)
+-- avatars: a plain R15 body with a hat, joints and a shirt script-free
+local function att(p, n, x, y, z) local a = Instance.new("Attachment") a.Name, a.CFrame, a.Parent = n, roblox.CFrame.new(x, y, z or 0), p end
+roblox.implementMethod("Players", "GetHumanoidDescriptionFromUserId", function() if R.noAvatar then error("offline") end return Instance.new("HumanoidDescription") end)
+roblox.implementMethod("Players", "CreateHumanoidModelFromDescription", function(_, d, rig)
+	assert(d.ClassName == "HumanoidDescription" and rig == Enum.HumanoidRigType.R15)
+	local m = Instance.new("Model")
+	Instance.new("Humanoid").Parent = m
+	local skin, shirt, jeans = roblox.Color3.fromRGB(234, 184, 146), roblox.Color3.fromRGB(38, 104, 178), roblox.Color3.fromRGB(44, 48, 60)
+	local function part(n, x, y, z, c, at)
+		local p = Instance.new("MeshPart")
+		p.Name, p.Size, p.Color, p.Parent = n, roblox.Vector3.new(x, y, z), c, m
+		for k, v in at do att(p, k .. "RigAttachment", v[1], v[2]) end
+		return p
+	end
+	part("HumanoidRootPart", 2, 2, 1, skin, {Root = {0, -1}}).Transparency = 1
+	part("LowerTorso", 2, .4, 1, jeans, {Root = {0, -.2}, Waist = {0, .2}, LeftHip = {-.5, -.2}, RightHip = {.5, -.2}})
+	part("UpperTorso", 2, 1.6, 1, shirt, {Waist = {0, -.8}, Neck = {0, .8}, LeftShoulder = {-1, .563}, RightShoulder = {1, .563}})
+	local head = part("Head", 1.2, 1.2, 1.2, skin, {Neck = {0, -.6}})
+	att(head, "HatAttachment", 0, .6)
+	head.Position = roblox.Vector3.new(0, 4.6, 0)
+	for s, g in {Left = 1, Right = -1} do
+		part(s .. "UpperArm", 1, 1.169, 1, shirt, {[s .. "Shoulder"] = {.5 * g, .394}, [s .. "Elbow"] = {0, -.334}})
+		part(s .. "LowerArm", 1, 1.052, 1, skin, {[s .. "Elbow"] = {0, .259}, [s .. "Wrist"] = {0, -.501}})
+		part(s .. "Hand", 1, .3, 1, skin, {[s .. "Wrist"] = {0, .125}})
+		part(s .. "UpperLeg", 1, 1.217, 1, jeans, {[s .. "Hip"] = {0, .421}, [s .. "Knee"] = {0, -.401}})
+		part(s .. "LowerLeg", 1, 1.193, 1, jeans, {[s .. "Knee"] = {0, .379}, [s .. "Ankle"] = {0, -.547}})
+		part(s .. "Foot", 1, .3, 1, roblox.Color3.fromRGB(230, 230, 230), {[s .. "Ankle"] = {0, .102}}).Position = roblox.Vector3.new(0, .15, 0)
+	end
+	local hat = Instance.new("Accessory")
+	local h = Instance.new("Part")
+	h.Name, h.Size, h.Color, h.Parent = "Handle", roblox.Vector3.new(1.3, .5, 1.5), roblox.Color3.fromRGB(180, 40, 40), hat
+	att(h, "HatAttachment", 0, -.1, -.1)
+	hat.Parent = m
+	local j = Instance.new("Motor6D")
+	j.Part0, j.Part1, j.Parent = m.UpperTorso, head, head
+	return m
+end)
+roblox.implementMethod("Model", "GetExtentsSize", function() return roblox.Vector3.new(4, 5.4, 2) end)
+roblox.implementMethod("Model", "ScaleTo", function(m, k)
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then d.Size *= k elseif d:IsA("Attachment") then d.CFrame = roblox.CFrame.new(d.CFrame.Position * k) end
+	end
+end)
+
 -- data store
 R.db, R.dbFail = {}, false
 roblox.implementMethod("DataStoreService", "GetDataStore", function(_, name)

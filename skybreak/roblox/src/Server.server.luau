@@ -18,7 +18,7 @@ pcall(function()
 end)
 
 local SETTINGS = {mouse = {1, .2, 3}, shake = {1, 0, 1.5}, tilt = {1, 0, 1.5}, fov = {1, .8, 1.25}, sfx = {.8, 0, 1}, music = {.6, 0, 1}, big = {1, .7, 1.4},
-	quality = {2, 0, 2}, assist = {true}, invert = {false}, ghost = {true}, all = {false}}
+	quality = {2, 0, 2}, assist = {true}, invert = {false}, avatar = {true}, ghost = {true}, all = {false}}
 local function fresh()
 	local s = {}
 	for k, v in SETTINGS do s[k] = v[1] end
@@ -52,6 +52,22 @@ local function show(plr, d)
 		l.Parent = plr
 	end
 	l.Level.Value, l.Shards.Value = d.unlocked, #d.gems
+end
+-- the player's own avatar, always as R15, for the client to pose
+local avatars = Instance.new("Folder")
+avatars.Name, avatars.Parent = "Avatars", RS
+local function dress(plr)
+	local ok, m = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(Players:GetHumanoidDescriptionFromUserId(plr.UserId), Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not m then return end
+	if not plr.Parent then m:Destroy() return end
+	m.Name = tostring(plr.UserId)
+	local s = m:GetExtentsSize().Y
+	local head, foot = m:FindFirstChild("Head"), m:FindFirstChild("LeftFoot")
+	if head and foot then s = head.Position.Y + head.Size.Y / 2 - foot.Position.Y + foot.Size.Y / 2 end
+	if s > 1 then m:ScaleTo(math.clamp(5.6 / s, .6, 1.6)) end        -- everyone fits the same gaps
+	m.Parent = avatars
 end
 local function open(plr)
 	if live[plr] or loading[plr] then return end
@@ -129,9 +145,15 @@ Set.OnServerEvent:Connect(function(plr, k, v)
 	q.dirty = true
 end)
 
-Players.PlayerAdded:Connect(open)
-for _, p in Players:GetPlayers() do task.spawn(open, p) end
-Players.PlayerRemoving:Connect(function(p) save(p) live[p] = nil end)
+local function join(p) task.spawn(dress, p) open(p) end
+Players.PlayerAdded:Connect(join)
+for _, p in Players:GetPlayers() do task.spawn(join, p) end
+Players.PlayerRemoving:Connect(function(p)
+	local a = avatars:FindFirstChild(tostring(p.UserId))
+	if a then a:Destroy() end
+	save(p)
+	live[p] = nil
+end)
 task.spawn(function()
 	while true do
 		task.wait(90)
